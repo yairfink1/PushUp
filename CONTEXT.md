@@ -90,6 +90,7 @@ Unlike pull-ups (where gravity pulls along the forearm axis overhead $X \approx 
 1. In Quick Set Mode, there is strictly **ONE LAP**. Do **NOT** call `session.addLap()`.
 2. Always call `setData(confirmedReps)` on both fields **BEFORE** calling `session.stop()` and `session.save()`.
 3. Ensure fields are instantiated immediately upon `createSession()`.
+4. **Empty Session Discard (0 Reps Guard)**: Any standalone quick set confirmed with 0 reps, or multi-set workout finished with 0 total reps, must call `session.discard()` instead of `session.save()` to prevent blank activities polluting Garmin Connect.
 
 ---
 

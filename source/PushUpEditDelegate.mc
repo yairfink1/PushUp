@@ -95,8 +95,14 @@ class PushUpEditDelegate extends WatchUi.BehaviorDelegate {
                 _session.stop();
             }
             if (_session != null) {
-                _session.save();
-                System.println("PushUpEditDelegate: FIT session saved.");
+                // Empty sets (0 reps) must not pollute Garmin Connect with blank activities.
+                if (reps > 0) {
+                    _session.save();
+                    System.println("PushUpEditDelegate: FIT session saved.");
+                } else {
+                    _session.discard();
+                    System.println("PushUpEditDelegate: 0 reps, FIT session discarded.");
+                }
                 _session = null;
             }
 
