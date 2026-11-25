@@ -1,7 +1,7 @@
 # Push-Up Counter - Garmin Connect IQ Project Context
 
 ## 1. Project Overview & Objective
-A real-time push-up repetition tracking application designed for the **Garmin Forerunner 165 Music (`fr165m`)** smartwatch using Connect IQ SDK 9.x+ (Monkey C).
+A real-time push-up repetition tracking application designed for the **Garmin Forerunner 165 Music (`fr165m`)** and 55+ round Garmin smartwatches using Connect IQ SDK 9.x+ (Monkey C).
 The app automatically counts push-up repetitions live during a set at 100 Hz, provides audio/haptic feedback, persists metrics locally across app launches, and records structured strength activities to Garmin Connect.
 
 ---
@@ -16,18 +16,22 @@ The app automatically counts push-up repetitions live during a set at 100 Hz, pr
    - Storage managed in `PushUpStorage.mc` with automatic rollover (Sunday = start of week).
 2. **Main / Quick Set View (Page 0 of `PushUpContainerView`):**
    - Page 0 of 3. Designed for quick standalone sets.
+   - Smooth Drag Scrolling & Snapping: 3-page continuous vertical carousel with zero-allocation rendering, local stats caching (`refreshCachedStats`), lightweight drag interaction updates (`markInteraction`), and snappy spring physics (`12ms` tick, `55%` ease-out, `12px` velocity floor).
    - `START`: Starts live sensor recording session.
    - `STOP`: Opens edit/confirm screen (`PushUpEditView`).
    - Page Indicator: Native-style 3-dot indicator on the **LEFT edge (9 o'clock)** with 3-second auto-hide.
 3. **Multi-Set Workout View (Page 1 of `PushUpContainerView`):**
    - Page 1 of 3 (accessible via `DOWN` / scroll).
-   - Maintains a single continuous session with multiple sets (laps) and rest timers.
+   - Maintains a single continuous session with multiple sets (laps) and rest timers (`PushUpRestView` / `PushUpFinishView`).
 4. **7-Day History View (Page 2 of `PushUpContainerView`):**
    - Bar chart of rolling 7-day push-up history.
 5. **Edit / Confirm Dialog (`PushUpEditView` / `PushUpEditDelegate`):**
-   - `UP` / `DOWN`: Adjust rep count.
-   - `START`: Confirm reps and save workout session.
-   - `BACK`: Discard session.
+   - Bezel-safe circular layout: Dynamic title (`"PUSH UP DONE"` in Quick Set, `"SET X DONE"` in Multi-Set) and stacked action hints (`FONT_XTINY`, capped at $\le 0.85 \cdot h$) so text is never clipped by the round watch bezel.
+   - `UP` / `DOWN`: Adjust rep count (`"UP / DOWN to adjust"`).
+   - `START`: Confirm reps and save workout session (`"START: Save"` or `"START: Save & Rest"`).
+   - `BACK`: Discard session (`"BACK: Discard"`).
+6. **Finish Workout Dialog (`PushUpFinishView` / `PushUpFinishDelegate`):**
+   - Bezel-safe header `"WORKOUT DONE?"` (`FONT_TINY` at `0.14 * h`), total reps summary, and stacked action rows (`"START: Save Workout"`, `"BACK: Discard"`).
 
 ---
 
@@ -128,14 +132,9 @@ Unlike pull-ups (where gravity pulls along the forearm axis overhead $X \approx 
 
 ## 6. Development & Build Commands
 
-- **Build (simulator)**:
-  ```powershell
-  & "$env:APPDATA\Garmin\ConnectIQ\Sdks\connectiq-sdk-win-9.2.0-2026-06-09-92a1605b2\bin\monkeyc.bat" -d fr165m -f monkey.jungle -o bin/PushUp.prg -y ..\PullUp\developer_key
-  ```
-- **Export production bundle (.iq)**:
-  ```powershell
-  & "$env:APPDATA\Garmin\ConnectIQ\Sdks\connectiq-sdk-win-9.2.0-2026-06-09-92a1605b2\bin\monkeyc.bat" -e -f monkey.jungle -o bin/PushUp.iq -y ..\PullUp\developer_key
-  ```
+### Interactive Simulator Launchers
+- **Beta Launcher**: [`launch_simulator_beta.ps1`](file:///c:/Users/TLP-001/Documents/Garmin/PushUp/launch_simulator_beta.ps1) builds `bin/PushUp-Beta.prg` and launches the Connect IQ Simulator via `scratch/launch_sim.ps1`.
+- **Production Launcher**: [`launch_simulator.ps1`](file:///c:/Users/TLP-001/Documents/Garmin/PushUp/launch_simulator.ps1) builds `bin/PushUp.prg` and loads it into the simulator.
 
 ### Storage Key Isolation
 All storage keys use `pushup_` prefix (e.g., `pushup_date_key`, `pushup_pr_set`) to avoid collision with PullUp app storage keys.
@@ -185,4 +184,3 @@ To allow testing new features live without resetting your workout history:
 - **Workflow Conventions**:
   - Always verify detector parity and offline test suites before committing code changes.
   - Commit messages must be concise, descriptive, and written in English.
-

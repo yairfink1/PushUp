@@ -32,7 +32,7 @@ class PushUpFinishView extends WatchUi.View {
 
         // 1. Title
         dc.setColor(Graphics.COLOR_WHITE, Graphics.COLOR_TRANSPARENT);
-        dc.drawText(cx, (h * 0.10).toNumber(), Graphics.FONT_SMALL, "WORKOUT DONE?", Graphics.TEXT_JUSTIFY_CENTER);
+        dc.drawText(cx, (h * 0.14).toNumber(), Graphics.FONT_TINY, "WORKOUT DONE?", Graphics.TEXT_JUSTIFY_CENTER);
 
         // 2. Total reps summary
         dc.setColor(Graphics.COLOR_GREEN, Graphics.COLOR_TRANSPARENT);
@@ -43,9 +43,9 @@ class PushUpFinishView extends WatchUi.View {
 
         // 3. Action hints
         dc.setColor(Graphics.COLOR_GREEN, Graphics.COLOR_TRANSPARENT);
-        dc.drawText(cx, (h * 0.72).toNumber(), Graphics.FONT_TINY, "START = Save Workout", Graphics.TEXT_JUSTIFY_CENTER);
+        dc.drawText(cx, (h * 0.72).toNumber(), Graphics.FONT_XTINY, "START: Save Workout", Graphics.TEXT_JUSTIFY_CENTER);
 
         dc.setColor(Graphics.COLOR_RED, Graphics.COLOR_TRANSPARENT);
-        dc.drawText(cx, (h * 0.83).toNumber(), Graphics.FONT_TINY, "BACK = Discard", Graphics.TEXT_JUSTIFY_CENTER);
+        dc.drawText(cx, (h * 0.83).toNumber(), Graphics.FONT_XTINY, "BACK: Discard", Graphics.TEXT_JUSTIFY_CENTER);
     }
 }

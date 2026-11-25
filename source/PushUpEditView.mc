@@ -33,7 +33,7 @@ class PushUpEditView extends WatchUi.View {
         dc.clear();
 
         // 1. Title
-        var titleText = _isMultiSet ? ("SET " + _setNumber + " COMPLETE") : "SET COMPLETE";
+        var titleText = _isMultiSet ? ("SET " + _setNumber + " DONE") : "PUSH UP DONE";
         dc.setColor(Graphics.COLOR_WHITE, Graphics.COLOR_TRANSPARENT);
         dc.drawText(cx, (h * 0.12).toNumber(), Graphics.FONT_SMALL, titleText, Graphics.TEXT_JUSTIFY_CENTER);
 
@@ -47,13 +47,15 @@ class PushUpEditView extends WatchUi.View {
         dc.setColor(Graphics.COLOR_LT_GRAY, Graphics.COLOR_TRANSPARENT);
         dc.drawText(cx, (h * 0.60).toNumber(), Graphics.FONT_XTINY, "UP / DOWN to adjust", Graphics.TEXT_JUSTIFY_CENTER);
 
-        var actionHint = _isMultiSet ? "START = Save & Rest  |  BACK = Discard" : "START = Save   BACK = Discard";
+        var saveHint = _isMultiSet ? "START: Save & Rest" : "START: Save";
         dc.setColor(Graphics.COLOR_WHITE, Graphics.COLOR_TRANSPARENT);
-        dc.drawText(cx, (h * 0.72).toNumber(), Graphics.FONT_XTINY, actionHint, Graphics.TEXT_JUSTIFY_CENTER);
+        dc.drawText(cx, (h * 0.68).toNumber(), Graphics.FONT_XTINY, saveHint, Graphics.TEXT_JUSTIFY_CENTER);
+        dc.setColor(Graphics.COLOR_LT_GRAY, Graphics.COLOR_TRANSPARENT);
+        dc.drawText(cx, (h * 0.76).toNumber(), Graphics.FONT_XTINY, "BACK: Discard", Graphics.TEXT_JUSTIFY_CENTER);
 
         if (isPr) {
             dc.setColor(Graphics.COLOR_YELLOW, Graphics.COLOR_TRANSPARENT);
-            dc.drawText(cx, (h * 0.83).toNumber(), Graphics.FONT_XTINY, "* NEW RECORD CANDIDATE *", Graphics.TEXT_JUSTIFY_CENTER);
+            dc.drawText(cx, (h * 0.85).toNumber(), Graphics.FONT_XTINY, "* NEW RECORD *", Graphics.TEXT_JUSTIFY_CENTER);
         }
     }
 

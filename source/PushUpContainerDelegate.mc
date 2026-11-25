@@ -96,7 +96,7 @@ class PushUpContainerDelegate extends PushUpMultiSetController {
                 }
 
                 _view.setScrollY(newScrollY);
-                _view.resetIndicatorTimer();
+                _view.markInteraction();
                 WatchUi.requestUpdate();
                 return true;
             }
@@ -137,11 +137,12 @@ class PushUpContainerDelegate extends PushUpMultiSetController {
     }
 
     private function _animateToY(targetY as Number) as Void {
-        _stopAnimation();
         _view.setTargetScrollY(targetY);
-
-        _animTimer = new Timer.Timer();
-        _animTimer.start(method(:_onAnimStep), 16, true); // ~60 fps
+        if (_animTimer == null) {
+            _animTimer = new Timer.Timer();
+        }
+        _animTimer.stop();
+        _animTimer.start(method(:_onAnimStep), 12, true);
     }
 
     public function _onAnimStep() as Void {
@@ -149,7 +150,7 @@ class PushUpContainerDelegate extends PushUpMultiSetController {
         var target = _view.getTargetScrollY();
         var diff = target - curr;
 
-        if (diff.abs() <= 3) {
+        if (diff.abs() <= 8) {
             _view.setScrollY(target);
             _stopAnimation();
             _view.resetIndicatorTimer();
@@ -157,14 +158,14 @@ class PushUpContainerDelegate extends PushUpMultiSetController {
             return;
         }
 
-        // Spring/ease-out step
-        var step = diff / 3;
-        if (step == 0) {
-            step = (diff > 0) ? 1 : -1;
+        // Fast, snappy ease-out (55% per tick + minimum 12px velocity floor)
+        var step = (diff * 55) / 100;
+        if (step.abs() < 12) {
+            step = (diff > 0) ? 12 : -12;
         }
 
         _view.setScrollY(curr + step);
-        _view.resetIndicatorTimer();
+        _view.markInteraction();
         WatchUi.requestUpdate();
     }
 
@@ -191,8 +192,21 @@ class PushUpContainerDelegate extends PushUpMultiSetController {
                 return onPreviousPage();
             }
             return true;
+        } else if (key == WatchUi.KEY_MENU) {
+            if (!_quickIsRecording && !_multiIsRecording) {
+                return onMenu();
+            }
+            return true;
         }
         return BehaviorDelegate.onKey(keyEvent);
+    }
+
+    function onMenu() as Boolean {
+        if (_quickIsRecording || _multiIsRecording) {
+            return true;
+        }
+        PushUpSettingsHelper.pushSettingsMenu();
+        return true;
     }
 
     function onNextPage() as Boolean {
@@ -254,22 +268,30 @@ class PushUpContainerDelegate extends PushUpMultiSetController {
         _quickHapticPending = false;
         _quickIsRecording   = true;
 
-        _quickSensorLogger = new SensorLogging.SensorLogger({ :accelerometer => { :enabled => true } });
-        _quickSession = ActivityRecording.createSession({
-            :name         => "PushUp Quick Set",
-            :sport        => Activity.SPORT_TRAINING,
-            :subSport     => Activity.SUB_SPORT_STRENGTH_TRAINING,
-            :sensorLogger => _quickSensorLogger
-        });
+        var saveToConnect = PushUpStorage.getSaveToConnect();
+        if (saveToConnect) {
+            _quickSensorLogger = new SensorLogging.SensorLogger({ :accelerometer => { :enabled => true } });
+            _quickSession = ActivityRecording.createSession({
+                :name         => "PushUp Quick Set",
+                :sport        => Activity.SPORT_TRAINING,
+                :subSport     => Activity.SUB_SPORT_STRENGTH_TRAINING,
+                :sensorLogger => _quickSensorLogger
+            });
 
-        _quickTotalRepsField = _quickSession.createField("Total Reps", 0, FitContributor.DATA_TYPE_UINT16,
-            { :mesgType => FitContributor.MESG_TYPE_SESSION, :units => "reps" });
-        _quickLapRepsField   = _quickSession.createField("Set Reps", 1, FitContributor.DATA_TYPE_UINT16,
-            { :mesgType => FitContributor.MESG_TYPE_LAP, :units => "reps" });
+            _quickTotalRepsField = _quickSession.createField("Total Reps", 0, FitContributor.DATA_TYPE_UINT16,
+                { :mesgType => FitContributor.MESG_TYPE_SESSION, :units => "reps" });
+            _quickLapRepsField   = _quickSession.createField("Set Reps", 1, FitContributor.DATA_TYPE_UINT16,
+                { :mesgType => FitContributor.MESG_TYPE_LAP, :units => "reps" });
 
-        _quickLapRepsField.setData(0);
-        _quickTotalRepsField.setData(0);
-        _quickSession.start();
+            _quickLapRepsField.setData(0);
+            _quickTotalRepsField.setData(0);
+            _quickSession.start();
+        } else {
+            _quickSession        = null;
+            _quickSensorLogger   = null;
+            _quickTotalRepsField = null;
+            _quickLapRepsField   = null;
+        }
 
         Sensor.registerSensorDataListener(method(:onQuickSensorData), {
             :period        => 1,
@@ -282,7 +304,7 @@ class PushUpContainerDelegate extends PushUpMultiSetController {
         _view.setQuickStatus("RECORDING...");
         _view.setQuickRecording(true);
         _updateQuickUi();
-        System.println("PushUpContainer: Quick Set recording started");
+        System.println("PushUpContainer: Quick Set recording started (saveToConnect=" + saveToConnect + ")");
     }
 
     private function _stopQuickSet() as Void {
@@ -303,16 +325,20 @@ class PushUpContainerDelegate extends PushUpMultiSetController {
             _quickTotalRepsField.setData(detectedReps);
         }
 
-        var sessionToPass = _quickSession;
-        _quickSession      = null;
-        _quickSensorLogger = null;
+        var sessionToPass    = _quickSession;
+        var totalFieldToPass = _quickTotalRepsField;
+        var lapFieldToPass   = _quickLapRepsField;
+        _quickSession        = null;
+        _quickSensorLogger   = null;
+        _quickTotalRepsField = null;
+        _quickLapRepsField   = null;
 
         _view.setQuickRecording(false);
         WatchUi.requestUpdate();
 
         var editView     = new PushUpEditView(detectedReps, false, 1);
         var editDelegate = new PushUpEditDelegate(editView, sessionToPass, null, false, 1);
-        editDelegate.setFitFields(_quickTotalRepsField, _quickLapRepsField);
+        editDelegate.setFitFields(totalFieldToPass, lapFieldToPass);
 
         WatchUi.pushView(editView, editDelegate, WatchUi.SLIDE_UP);
     }
@@ -392,7 +418,7 @@ class PushUpContainerDelegate extends PushUpMultiSetController {
     // MULTI-SET ENGINE (PAGE 1)
     // =========================================================================
     private function _startMultiSet() as Void {
-        if (_multiSession == null) {
+        if (_multiSession == null && _multiCurrentSet == 1 && PushUpStorage.getSaveToConnect()) {
             _multiSensorLogger = new SensorLogging.SensorLogger({ :accelerometer => { :enabled => true } });
             _multiSession = ActivityRecording.createSession({
                 :name         => "PushUp Workout",
@@ -425,7 +451,7 @@ class PushUpContainerDelegate extends PushUpMultiSetController {
 
         _view.setMultiRecording(true);
         _updateMultiRecordingView();
-        System.println("PushUpContainer: Multi-Set recording started");
+        System.println("PushUpContainer: Multi-Set recording started (set=" + _multiCurrentSet + ", fitSession=" + (_multiSession != null) + ")");
     }
 
     private function _stopMultiSet() as Void {
@@ -458,6 +484,7 @@ class PushUpContainerDelegate extends PushUpMultiSetController {
         _multiTotalReps += confirmedReps;
         var setPrBeaten = PushUpStorage.checkSetPr(confirmedReps);
         PushUpStorage.addReps(confirmedReps);
+        _view.refreshCachedStats();
 
         _multiCurrentSet++;
 
@@ -516,6 +543,7 @@ class PushUpContainerDelegate extends PushUpMultiSetController {
         }
 
         var prResult = PushUpStorage.checkDayOrWeekPr();
+        _view.refreshCachedStats();
 
         _multiCurrentSet = 1;
         _multiTotalReps  = 0;

@@ -89,7 +89,7 @@ class PushUpEditDelegate extends WatchUi.BehaviorDelegate {
                 _lapRepsField.setData(reps);
             }
 
-            System.println("PushUpEditDelegate: confirmed reps=" + reps + ", stopping session.");
+            System.println("PushUpEditDelegate: confirmed reps=" + reps + ((_session != null) ? ", stopping session." : ", watch-only (no FIT session)."));
 
             if (_session != null && _session.isRecording()) {
                 _session.stop();

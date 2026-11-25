@@ -27,6 +27,11 @@ class PushUpApp extends Application.AppBase {
     function getGlanceView() {
         return [ new PushUpGlanceView() ];
     }
+
+    // Refresh UI when settings are changed from Garmin Connect Mobile.
+    function onSettingsChanged() as Void {
+        WatchUi.requestUpdate();
+    }
 }
 
 // ---------------------------------------------------------------------------
