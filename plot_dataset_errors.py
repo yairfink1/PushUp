@@ -2,9 +2,10 @@
 """
 plot_dataset_errors.py
 
-Generates a comprehensive 4-quadrant diagnostic dashboard for the PushUp dataset:
-1. Subplot 1: Distribution of True Reps (Histogram / Bar chart)
-2. Subplot 2: True Reps vs. Detected Reps (Scatter plot with y = x parity reference line)
+Generates a comprehensive 4-quadrant diagnostic dashboard for the PushUp dataset,
+split by TRAIN vs TEST2 (using split.json):
+1. Subplot 1: Distribution of True Reps (Histogram / Bar chart) split by TRAIN vs TEST2
+2. Subplot 2: True Reps vs. Detected Reps (Scatter plot with y = x parity reference line & split markers)
 3. Subplot 3: Residual / Error Plot (True - Detected vs. Duration and Rep Count)
 4. Subplot 4: Summary table of dataset performance and any residual outliers
 Saves high-resolution figure to dataset_analysis.png.
@@ -13,7 +14,8 @@ Saves high-resolution figure to dataset_analysis.png.
 import os
 import sys
 import glob
-from typing import List, Dict, Any
+import json
+from typing import List, Dict, Any, Set
 import numpy as np
 import matplotlib
 matplotlib.use("Agg")
@@ -25,6 +27,16 @@ from detect_pushups import (
     extract_true_reps,
     simulate_pushup_detector,
 )
+
+
+def load_test_set_names(workspace_dir: str) -> Set[str]:
+    """Loads held-out test set filenames from split.json if available."""
+    split_path = os.path.join(workspace_dir, "split.json")
+    if os.path.isfile(split_path):
+        with open(split_path, "r", encoding="utf-8") as f:
+            data = json.load(f)
+            return set(data.get("test2", data.get("test", [])))
+    return set()
 
 
 def load_dataset(data_dir: str) -> List[Dict[str, Any]]:
@@ -57,22 +69,40 @@ def load_dataset(data_dir: str) -> List[Dict[str, Any]]:
     return dataset
 
 
-def evaluate_dataset(dataset: List[Dict[str, Any]]) -> Dict[str, Any]:
+def evaluate_dataset(dataset: List[Dict[str, Any]], test_names: Set[str]) -> Dict[str, Any]:
     """
-    Runs the PushUp detector across all dataset files and aggregates accuracy metrics.
+    Runs the PushUp detector across all dataset files and aggregates accuracy metrics
+    overall and split by TRAIN vs TEST2.
     """
     results = []
     exact_matches = 0
     overcount_sets = 0
     undercount_sets = 0
+    within_1_count = 0
     abs_errors = []
 
+    train_total = 0
+    train_exact = 0
+    train_within_1 = 0
+    train_abs_errors = []
+
+    test_total = 0
+    test_exact = 0
+    test_within_1 = 0
+    test_abs_errors = []
+
     for item in dataset:
+        fname = item["filename"]
+        is_test = fname in test_names
         trace = simulate_pushup_detector(item["df"])
         confirmed = trace[0]
         det_reps = len(confirmed)
         true_reps = item["true_reps"]
         error = det_reps - true_reps
+        abs_err = abs(error)
+
+        if abs_err <= 1:
+            within_1_count += 1
 
         if error == 0:
             exact_matches += 1
@@ -81,22 +111,48 @@ def evaluate_dataset(dataset: List[Dict[str, Any]]) -> Dict[str, Any]:
         else:
             undercount_sets += 1
 
-        abs_errors.append(abs(error))
+        if is_test:
+            test_total += 1
+            test_abs_errors.append(abs_err)
+            if error == 0:
+                test_exact += 1
+            if abs_err <= 1:
+                test_within_1 += 1
+        else:
+            train_total += 1
+            train_abs_errors.append(abs_err)
+            if error == 0:
+                train_exact += 1
+            if abs_err <= 1:
+                train_within_1 += 1
+
+        abs_errors.append(abs_err)
         results.append({
-            "filename": item["filename"],
+            "filename": fname,
+            "is_test": is_test,
             "true_reps": true_reps,
             "detected_reps": det_reps,
             "error": error,
+            "abs_error": abs_err,
             "duration_s": item["duration_s"],
         })
 
     return {
         "file_results": results,
         "exact_matches": exact_matches,
+        "within_1_count": within_1_count,
         "overcount_sets": overcount_sets,
         "undercount_sets": undercount_sets,
         "mae": float(np.mean(abs_errors)) if abs_errors else 0.0,
         "total_sets": len(dataset),
+        "train_total": train_total,
+        "train_exact": train_exact,
+        "train_within_1": train_within_1,
+        "train_mae": float(np.mean(train_abs_errors)) if train_abs_errors else 0.0,
+        "test_total": test_total,
+        "test_exact": test_exact,
+        "test_within_1": test_within_1,
+        "test_mae": float(np.mean(test_abs_errors)) if test_abs_errors else 0.0,
     }
 
 
@@ -106,42 +162,57 @@ def generate_dashboard(output_path: str = "dataset_analysis.png"):
 
     print(f"Loading PushUp dataset from: {data_dir}")
     dataset = load_dataset(data_dir)
-    print(f"Loaded {len(dataset)} valid workout sets.")
+    test_names = load_test_set_names(workspace_dir)
+    n_test = sum(1 for d in dataset if d["filename"] in test_names)
+    print(f"Loaded {len(dataset)} valid workout sets ({len(dataset) - n_test} TRAIN, {n_test} TEST2).")
 
     # Evaluate using default detector parameters
-    metrics = evaluate_dataset(dataset)
+    metrics = evaluate_dataset(dataset, test_names)
 
     results = metrics["file_results"]
-    filenames = [r["filename"] for r in results]
     true_reps = np.array([r["true_reps"] for r in results])
     det_reps = np.array([r["detected_reps"] for r in results])
     errors = det_reps - true_reps  # Positive: overcount, Negative: undercount
     residuals = true_reps - det_reps  # Positive: undercounted reps
     durations = np.array([r["duration_s"] for r in results])
+    is_test_mask = np.array([r["is_test"] for r in results])
 
     fig = plt.figure(figsize=(16, 12), dpi=150)
-    plt.suptitle("Garmin Push-Up Dataset Analysis & Repetition Detector Diagnostics", fontsize=16, fontweight="bold", y=0.98)
+    plt.suptitle(
+        f"Garmin Push-Up Dataset Analysis & Repetition Detector Diagnostics\n"
+        f"Total: {metrics['total_sets']} Sets | Exact: {metrics['exact_matches']}/{metrics['total_sets']} ({metrics['exact_matches']/metrics['total_sets']*100:.1f}%) | "
+        f"±1 Rep: {metrics['within_1_count']}/{metrics['total_sets']} ({metrics['within_1_count']/metrics['total_sets']*100:.1f}%) | MAE: {metrics['mae']:.3f} reps/set",
+        fontsize=14, fontweight="bold", y=0.98
+    )
 
     # ------------------------------------------------------------------------
-    # Subplot 1: Distribution of True Reps
+    # Subplot 1: Distribution of True Reps (Stacked TRAIN vs TEST2)
     # ------------------------------------------------------------------------
     ax1 = fig.add_subplot(2, 2, 1)
-    unique_reps, counts = np.unique(true_reps, return_counts=True)
-    bars = ax1.bar(unique_reps, counts, width=0.8, color="#5b2c8f", edgecolor="black", alpha=0.85)
+    max_rep = int(np.max(true_reps)) if len(true_reps) > 0 else 25
+    all_reps = np.arange(1, max_rep + 2)
+    train_counts = [np.sum((true_reps == r) & (~is_test_mask)) for r in all_reps]
+    test_counts = [np.sum((true_reps == r) & is_test_mask) for r in all_reps]
+
+    ax1.bar(all_reps, train_counts, width=0.75, color="#5b2c8f", edgecolor="black", alpha=0.85, label=f"TRAIN ({metrics['train_total']})")
+    ax1.bar(all_reps, test_counts, bottom=train_counts, width=0.75, color="#e67e22", edgecolor="black", alpha=0.85, label=f"TEST2 ({metrics['test_total']})")
+
     ax1.set_title(f"1. Distribution of True Reps ({len(results)} Push-Up Sets)", fontsize=12, fontweight="bold")
     ax1.set_xlabel("True Rep Count", fontsize=10)
     ax1.set_ylabel("Number of Workout Sets", fontsize=10)
     ax1.grid(True, linestyle=":", alpha=0.6, axis="y")
-    ax1.set_xticks(np.arange(0, max(unique_reps) + 2, 2 if max(unique_reps) > 10 else 1))
-    for b in bars:
-        h = b.get_height()
-        ax1.text(b.get_x() + b.get_width() / 2.0, h + 0.08, str(int(h)), ha="center", va="bottom", fontsize=9, fontweight="bold")
+    ax1.set_xticks(np.arange(0, max_rep + 2, 2 if max_rep > 10 else 1))
+    ax1.legend(loc="upper right", fontsize=9)
+    for i, r in enumerate(all_reps):
+        tot = train_counts[i] + test_counts[i]
+        if tot > 0:
+            ax1.text(r, tot + 0.08, str(int(tot)), ha="center", va="bottom", fontsize=9, fontweight="bold")
 
     # ------------------------------------------------------------------------
     # Subplot 2: True Reps vs. Detected Reps (Parity Plot)
     # ------------------------------------------------------------------------
     ax2 = fig.add_subplot(2, 2, 2)
-    max_val = max(np.max(true_reps), np.max(det_reps)) + 2
+    max_val = max(np.max(true_reps), np.max(det_reps)) + 2 if len(true_reps) > 0 else 30
     ax2.plot([0, max_val], [0, max_val], "k--", lw=1.5, label="Ideal Parity (y = x)")
 
     # Color code points: green = exact match, red = undercount, blue = overcount
@@ -154,8 +225,23 @@ def generate_dashboard(output_path: str = "dataset_analysis.png"):
         else:
             colors.append("#007bff")  # Blue (overcount)
 
-    ax2.scatter(true_reps, det_reps, c=colors, s=80, edgecolors="black", linewidth=0.8, zorder=5)
-    ax2.set_title(f"2. True Reps vs. Detected Reps (MAE = {metrics['mae']:.2f})", fontsize=12, fontweight="bold")
+    train_idx = np.where(~is_test_mask)[0]
+    test_idx = np.where(is_test_mask)[0]
+
+    if len(train_idx) > 0:
+        ax2.scatter(
+            true_reps[train_idx], det_reps[train_idx],
+            c=[colors[i] for i in train_idx],
+            s=75, marker="o", edgecolors="black", linewidth=0.8, zorder=5, label="TRAIN Set"
+        )
+    if len(test_idx) > 0:
+        ax2.scatter(
+            true_reps[test_idx], det_reps[test_idx],
+            c=[colors[i] for i in test_idx],
+            s=130, marker="*", edgecolors="black", linewidth=0.9, zorder=6, label="TEST2 Set"
+        )
+
+    ax2.set_title(f"2. True Reps vs. Detected Reps (MAE = {metrics['mae']:.3f})", fontsize=12, fontweight="bold")
     ax2.set_xlabel("True Reps (Recorded in FIT Session)", fontsize=10)
     ax2.set_ylabel("Detected Reps (PushUpDetector Engine)", fontsize=10)
     ax2.set_xlim(0, max_val)
@@ -168,8 +254,9 @@ def generate_dashboard(output_path: str = "dataset_analysis.png"):
         Line2D([0], [0], marker="o", color="w", markerfacecolor="#28a745", markersize=8, markeredgecolor="k", label=f"Exact Match ({metrics['exact_matches']})"),
         Line2D([0], [0], marker="o", color="w", markerfacecolor="#dc3545", markersize=8, markeredgecolor="k", label=f"Undercount ({metrics['undercount_sets']})"),
         Line2D([0], [0], marker="o", color="w", markerfacecolor="#007bff", markersize=8, markeredgecolor="k", label=f"Overcount ({metrics['overcount_sets']})"),
+        Line2D([0], [0], marker="*", color="w", markerfacecolor="#e67e22", markersize=10, markeredgecolor="k", label=f"TEST2 Set ({metrics['test_total']})"),
     ]
-    ax2.legend(handles=legend_elements, loc="upper left", fontsize=9)
+    ax2.legend(handles=legend_elements, loc="upper left", fontsize=8.5)
 
     # ------------------------------------------------------------------------
     # Subplot 3: Residual / Error Plot (True - Detected vs Duration)
@@ -192,6 +279,8 @@ def generate_dashboard(output_path: str = "dataset_analysis.png"):
     # Annotate points with filenames/reps
     for i, r in enumerate(results):
         label_text = f"{r['true_reps']}r"
+        if r["is_test"]:
+            label_text += " [T2]"
         if residuals[i] != 0:
             label_text += f" ({residuals[i]:+d})"
         ax3.annotate(
@@ -212,13 +301,18 @@ def generate_dashboard(output_path: str = "dataset_analysis.png"):
     ax4.axis("off")
     ax4.set_title("4. Dataset Summary & Performance Breakdown", fontsize=12, fontweight="bold")
 
+    # Sort so TEST2 sets and any errors appear at top, capped at 16 rows for readability
+    sorted_rows = sorted(results, key=lambda x: (x["abs_error"], x["is_test"], x["filename"]), reverse=True)[:16]
+
     table_data = []
-    for r in results:
+    for r in sorted_rows:
         sign = "+" if r["error"] > 0 else ""
+        split_lbl = "TEST2" if r["is_test"] else "TRAIN"
         short_name = r["filename"]
-        if len(short_name) > 38:
-            short_name = short_name[:16] + "..." + short_name[-18:]
+        if len(short_name) > 34:
+            short_name = short_name[:19] + "..." + short_name[-12:]
         table_data.append([
+            split_lbl,
             short_name,
             str(r["true_reps"]),
             str(r["detected_reps"]),
@@ -228,43 +322,49 @@ def generate_dashboard(output_path: str = "dataset_analysis.png"):
 
     table = ax4.table(
         cellText=table_data,
-        colLabels=["Filename", "True", "Det", "Error", "Duration"],
-        colWidths=[0.46, 0.12, 0.12, 0.14, 0.16],
+        colLabels=["Split", "Filename", "True", "Det", "Error", "Duration"],
+        colWidths=[0.13, 0.41, 0.10, 0.10, 0.12, 0.14],
         loc="center",
         cellLoc="center"
     )
     table.auto_set_font_size(False)
     table.set_fontsize(8.5)
-    table.scale(1.0, 1.4)
+    table.scale(1.0, 1.35)
 
     # Style header row
-    for col_idx in range(5):
+    for col_idx in range(6):
         cell = table[(0, col_idx)]
         cell.set_facecolor("#5b2c8f")
         cell.set_text_props(color="white", weight="bold")
 
-    # Style data rows based on exact match vs mismatch
-    for row_idx, r in enumerate(results, 1):
-        color = "#e8f5e9" if r["error"] == 0 else ("#ffebee" if r["error"] < 0 else "#e3f2fd")
-        for col_idx in range(5):
+    # Style data rows based on split and exact match vs mismatch
+    for row_idx, r in enumerate(sorted_rows, 1):
+        if r["error"] != 0:
+            color = "#ffebee" if r["error"] < 0 else "#e3f2fd"
+        elif r["is_test"]:
+            color = "#fff8e1"
+        else:
+            color = "#e8f5e9"
+        for col_idx in range(6):
             table[(row_idx, col_idx)].set_facecolor(color)
 
-    plt.tight_layout(rect=[0, 0.02, 1, 0.96])
+    plt.tight_layout(rect=[0, 0.02, 1, 0.95])
     fig_path = os.path.join(workspace_dir, output_path)
     plt.savefig(fig_path, dpi=150)
     plt.close()
     print(f"Diagnostic dashboard saved successfully to: {fig_path}\n")
 
     # Print summary metrics to console
-    print("=" * 60)
-    print(" PUSHUP DATASET EVALUATION SUMMARY")
-    print("=" * 60)
-    print(f" Total Workout Sets   : {metrics['total_sets']}")
-    print(f" Exact Matches (100%) : {metrics['exact_matches']} ({metrics['exact_matches']/metrics['total_sets']*100:.1f}%)")
-    print(f" Undercount Sets      : {metrics['undercount_sets']}")
-    print(f" Overcount Sets       : {metrics['overcount_sets']}")
-    print(f" Mean Absolute Error  : {metrics['mae']:.2f} reps")
-    print("=" * 60)
+    print("=" * 72)
+    print(" PUSHUP DATASET EVALUATION SUMMARY (TRAIN vs TEST2)")
+    print("=" * 72)
+    print(f" Total Workout Sets   : {metrics['total_sets']} ({metrics['train_total']} TRAIN, {metrics['test_total']} TEST2)")
+    if metrics["train_total"] > 0:
+        print(f" TRAIN Exact Matches  : {metrics['train_exact']}/{metrics['train_total']} ({metrics['train_exact']/metrics['train_total']*100:.1f}%) | +/-1 Rep: {metrics['train_within_1']}/{metrics['train_total']} ({metrics['train_within_1']/metrics['train_total']*100:.1f}%) | MAE: {metrics['train_mae']:.3f}")
+    if metrics["test_total"] > 0:
+        print(f" TEST2 Exact Matches  : {metrics['test_exact']}/{metrics['test_total']} ({metrics['test_exact']/metrics['test_total']*100:.1f}%) | +/-1 Rep: {metrics['test_within_1']}/{metrics['test_total']} ({metrics['test_within_1']/metrics['test_total']*100:.1f}%) | MAE: {metrics['test_mae']:.3f}")
+    print(f" Overall Exact Match  : {metrics['exact_matches']}/{metrics['total_sets']} ({metrics['exact_matches']/metrics['total_sets']*100:.1f}%) | MAE: {metrics['mae']:.3f} reps")
+    print("=" * 72)
 
 
 if __name__ == "__main__":

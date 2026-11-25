@@ -1,0 +1,18 @@
+{
+    "description": "Train/Test2 dataset split for PushUp. Train (23 sets) = sets up to 2026-10-25 09:27 that were used during initial detector tuning. Test2 = held-out sets recorded after 2026-10-25 09:27.",
+    "test2": [
+        "2026-10-25-14-32-17_pushup_5reps_24847847546.fit",
+        "2026-10-26-16-59-21_pushup_30reps_24859351682.fit",
+        "2026-10-30-00-01-18_pushup_2reps_24899416895.fit",
+        "2026-10-30-09-30-48_pushup_30reps_24902328836.fit",
+        "2026-11-02-21-34-01_pushup_20reps_24944653143.fit",
+        "2026-11-03-20-21-03_pushup_20reps_24956391091.fit",
+        "2026-11-09-16-11-51_pushup_15reps_25020980451.fit",
+        "2026-11-10-09-34-46_pushup_10reps_25028678082.fit",
+        "2026-11-21-19-15-50_pushup_15reps_25155683570.fit",
+        "2026-11-22-05-44-49_pushup_20reps_25158533041.fit",
+        "2026-11-23-10-28-44_pushup_10reps_25170989182.fit",
+        "2026-11-23-18-16-36_pushup_15reps_25175725820.fit",
+        "2026-11-24-06-15-25_pushup_15reps_25180276533.fit"
+    ]
+}

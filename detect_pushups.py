@@ -168,16 +168,17 @@ def resolve_fit_path(arg_path: str) -> str:
       - Partial names / activity IDs (e.g. '24760030440')
       - Direct relative or absolute file paths
     """
-    # Check for negative index (e.g., -1, -2, etc.)
+    # Check for integer index (e.g. 1 for first, 2 for second, -1 for latest)
     try:
         idx = int(arg_path)
-        if idx < 0 and os.path.isdir("data"):
+        if idx != 0 and os.path.isdir("data"):
             fit_files = sorted([
                 f for f in os.listdir("data")
                 if f.endswith(".fit")
             ])
-            if fit_files and abs(idx) <= len(fit_files):
-                return os.path.join("data", fit_files[idx])
+            target_idx = (len(fit_files) + idx) if idx < 0 else (idx - 1)
+            if 0 <= target_idx < len(fit_files):
+                return os.path.join("data", fit_files[target_idx])
     except ValueError:
         pass
 

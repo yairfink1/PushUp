@@ -8,13 +8,15 @@ showing:
   2. Causal Forearm Tilt Wave (Green = Y Tilt Peak on Descent, Blue = X Plank Support)
   3. Raw 3-Axis Acceleration Components (Orientation & Gravity)
 
-Saves sorted visual cards into inspection_gallery/ for easy visual auditing.
+Saves sorted visual cards (grouped by TRAIN vs TEST2) into inspection_gallery/
+for easy visual auditing.
 """
 
 import os
 import sys
 import glob
-from typing import List, Dict, Any, Tuple, Optional
+import json
+from typing import List, Dict, Any, Set
 import numpy as np
 import matplotlib
 matplotlib.use("Agg")
@@ -27,6 +29,16 @@ from detect_pushups import (
     simulate_pushup_detector,
     plot_pushup_inspection,
 )
+
+
+def load_test_set_names(workspace_dir: str) -> Set[str]:
+    """Loads held-out test set filenames from split.json if available."""
+    split_path = os.path.join(workspace_dir, "split.json")
+    if os.path.isfile(split_path):
+        with open(split_path, "r", encoding="utf-8") as f:
+            data = json.load(f)
+            return set(data.get("test2", data.get("test", [])))
+    return set()
 
 
 def load_dataset(data_dir: str) -> List[Dict[str, Any]]:
@@ -62,21 +74,43 @@ def generate_gallery(data_dir: str = "data", output_dir: str = "inspection_galle
     gallery_path = os.path.join(workspace_dir, output_dir)
     os.makedirs(gallery_path, exist_ok=True)
 
+    # Remove stale PNG cards before regenerating so indices and split tags stay clean
+    for old_png in glob.glob(os.path.join(gallery_path, "*.png")):
+        try:
+            os.remove(old_png)
+        except OSError:
+            pass
+
+    test_names = load_test_set_names(workspace_dir)
+
     print(f"Loading PushUp dataset from: {data_path}")
     dataset = load_dataset(data_path)
-    print(f"Loaded {len(dataset)} valid sets. Generating inspection gallery in '{output_dir}/'...\n")
+    n_test = sum(1 for d in dataset if d["filename"] in test_names)
+    print(f"Loaded {len(dataset)} valid sets ({len(dataset) - n_test} TRAIN, {n_test} TEST2). Generating inspection gallery in '{output_dir}/'...\n")
 
     exact_matches = []
     suspect_matches = []
     mismatches = []
 
-    # Sort dataset chronologically / by filename
-    dataset.sort(key=lambda d: d["filename"])
+    # Sort dataset so TRAIN sets come first (chronological), followed by TEST2 sets (chronological)
+    dataset.sort(key=lambda d: (1 if d["filename"] in test_names else 0, d["filename"]))
 
     fs = 100.0  # 100 Hz hardware sensor sample rate
+    train_idx = 0
+    test_idx = 0
 
     for idx, item in enumerate(dataset, 1):
         fname = item["filename"]
+        is_test = fname in test_names
+        if is_test:
+            test_idx += 1
+            split_tag = "TEST2"
+            split_idx = test_idx
+        else:
+            train_idx += 1
+            split_tag = "TRAIN"
+            split_idx = train_idx
+
         df = item["df"]
         true_reps = item["true_reps"]
         n_samples = item["n_samples"]
@@ -105,26 +139,29 @@ def generate_gallery(data_dir: str = "data", output_dir: str = "inspection_galle
                 status = "MATCH"
                 near_end = any((n_samples - r) < 150 for r in confirmed)
                 if cancelled or near_end:
-                    suspect_matches.append((fname, true_reps, det_reps, error, duration_s, len(cancelled)))
+                    suspect_matches.append((fname, true_reps, det_reps, error, duration_s, len(cancelled), split_tag))
                 else:
-                    exact_matches.append((fname, true_reps, det_reps, error, duration_s))
+                    exact_matches.append((fname, true_reps, det_reps, error, duration_s, split_tag))
             elif error > 0:
                 status = "OVER"
-                mismatches.append((fname, true_reps, det_reps, error, duration_s))
+                mismatches.append((fname, true_reps, det_reps, error, duration_s, split_tag))
             else:
                 status = "UNDER"
-                mismatches.append((fname, true_reps, det_reps, error, duration_s))
+                mismatches.append((fname, true_reps, det_reps, error, duration_s, split_tag))
         else:
             status = "UNLABELED"
 
         # Save individual diagnostic plot
         base_name = os.path.splitext(fname)[0]
-        out_fname = f"{idx:02d}_{status}_{base_name}_T{true_reps}_D{det_reps}.png"
+        out_fname = f"{split_tag}_{split_idx:02d}_{status}_{base_name}_T{true_reps}_D{det_reps}.png"
         out_path = os.path.join(gallery_path, out_fname)
 
         # Hijack plt.show to save the file
-        def _save_show(save_target=out_path):
-            plt.savefig(save_target, dpi=120, bbox_inches="tight")
+        def _save_show(save_target=out_path, is_t=is_test):
+            fig = plt.gcf()
+            if is_t:
+                fig.patch.set_facecolor("#fffcf2")
+            plt.savefig(save_target, dpi=120, bbox_inches="tight", facecolor=fig.get_facecolor())
             plt.close()
 
         orig_show = plt.show
@@ -132,7 +169,7 @@ def generate_gallery(data_dir: str = "data", output_dir: str = "inspection_galle
         try:
             plot_pushup_inspection(
                 df=df,
-                fname=fname,
+                fname=f"[{split_tag} #{split_idx:02d}] {fname}",
                 confirmed=confirmed,
                 rep_peaks=rep_peaks,
                 cancelled=cancelled,
@@ -157,41 +194,41 @@ def generate_gallery(data_dir: str = "data", output_dir: str = "inspection_galle
     # ========================================================================
     # Summary Classification Report
     # ========================================================================
-    print("=" * 80)
+    print("=" * 85)
     print(" PUSHUP INSPECTION GALLERY AUDIT SUMMARY")
-    print("=" * 80)
-    print(f" Total Workout Sets Audited : {len(dataset)}")
+    print("=" * 85)
+    print(f" Total Workout Sets Audited : {len(dataset)} ({train_idx} TRAIN, {test_idx} TEST2)")
     print(f" - Definite Exact Matches   : {len(exact_matches)}")
     print(f" - Suspect Matches          : {len(suspect_matches)} (count matches, but dismount/borderline trigger)")
     print(f" - Clear Mismatches         : {len(mismatches)} (undercounts / overcounts)")
-    print("-" * 80)
+    print("-" * 85)
 
     print("\n[1] DEFINITE EXACT MATCHES (Clean Rep Transitions):")
-    print(f" {'Filename':<48} | {'True':>4} | {'Det':>4} | {'Dur':>6}")
-    print("-" * 70)
+    print(f" {'Split':<6} | {'Filename':<48} | {'True':>4} | {'Det':>4} | {'Dur':>6}")
+    print("-" * 78)
     for m in exact_matches:
-        print(f" {m[0]:<48} | {m[1]:>4} | {m[2]:>4} | {m[4]:>5.1f}s")
+        print(f" {m[5]:<6} | {m[0]:<48} | {m[1]:>4} | {m[2]:>4} | {m[4]:>5.1f}s")
 
     if suspect_matches:
         print("\n[2] SUSPECT MATCHES (Verify trigger location / dismount proximity):")
-        print(f" {'Filename':<48} | {'True':>4} | {'Det':>4} | {'Dur':>6} | Notes")
-        print("-" * 85)
+        print(f" {'Split':<6} | {'Filename':<48} | {'True':>4} | {'Det':>4} | {'Dur':>6} | Notes")
+        print("-" * 92)
         for m in suspect_matches:
             notes = []
             if m[5] > 0:
                 notes.append(f"{m[5]} rep(s) cancelled")
             notes.append("Rep trigger near end of set")
-            print(f" {m[0]:<48} | {m[1]:>4} | {m[2]:>4} | {m[4]:>5.1f}s | {', '.join(notes)}")
+            print(f" {m[6]:<6} | {m[0]:<48} | {m[1]:>4} | {m[2]:>4} | {m[4]:>5.1f}s | {', '.join(notes)}")
 
     if mismatches:
         print("\n[3] CLEAR MISMATCHES (Requires algorithm adjustment):")
-        print(f" {'Filename':<48} | {'True':>4} | {'Det':>4} | {'Error':>6} | {'Dur':>6} | Type")
-        print("-" * 85)
+        print(f" {'Split':<6} | {'Filename':<48} | {'True':>4} | {'Det':>4} | {'Error':>6} | {'Dur':>6} | Type")
+        print("-" * 92)
         for m in mismatches:
             t = "Overcount" if m[3] > 0 else "Undercount"
             sign = "+" if m[3] > 0 else ""
-            print(f" {m[0]:<48} | {m[1]:>4} | {m[2]:>4} | {sign}{m[3]:>5d} | {m[4]:>5.1f}s | {t}")
-    print("=" * 80)
+            print(f" {m[5]:<6} | {m[0]:<48} | {m[1]:>4} | {m[2]:>4} | {sign}{m[3]:>5d} | {m[4]:>5.1f}s | {t}")
+    print("=" * 85)
 
 
 if __name__ == "__main__":
