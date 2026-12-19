@@ -23,27 +23,30 @@ class PushUpContainerView extends WatchUi.View {
     // Quick Set (Page 0) state
     private var _quickIsRecording as Boolean = false;
     private var _quickReps        as Number  = 0;
-    private var _quickTimeText    as String  = "00:00";
-    private var _quickSampleText  as String  = "Press START";
-    private var _quickStatusText  as String  = "PUSH UP";
+    private var _quickTimeText    as String  = "0:00";
+    private var _quickStatusText  as String  = "Push-Ups";
+    private var _quickPulse       as Boolean = true;
 
     // Multi-Set (Page 1) state
     private var _multiIsRecording as Boolean = false;
     private var _multiSetNum      as Number  = 1;
     private var _multiSetReps     as Number  = 0;
     private var _multiTotalReps   as Number  = 0;
-    private var _multiTimeText    as String  = "00:00";
+    private var _multiTimeText    as String  = "0:00";
     private var _multiSampleText  as String  = "";
+    private var _multiPulse       as Boolean = true;
 
     // Page indicator auto-hide timer
     private var _lastInteractionTime as Number = 0;
     private var _indicatorTimer      as Timer.Timer?;
 
     // Cached stats so onUpdate never hits Storage during 60fps scroll animations
-    private var _cachedToday as Number = 0;
-    private var _cachedPrSet as Number = 0;
-    private var _cachedPrDay as Number = 0;
-    private var _cachedDays  as Array<Dictionary<Symbol, Object>> = [];
+    private var _cachedToday    as Number = 0;
+    private var _cachedPrSet    as Number = 0;
+    private var _cachedPrDay    as Number = 0;
+    private var _cachedLastSets as Number = 0;
+    private var _cachedLastReps as Number = 0;
+    private var _cachedDays     as Array<Dictionary<Symbol, Object>> = [];
 
     function initialize() {
         View.initialize();
@@ -53,10 +56,12 @@ class PushUpContainerView extends WatchUi.View {
 
     // Re-reads persisted stats. Call whenever storage changes (not per frame).
     public function refreshCachedStats() as Void {
-        _cachedToday = PushUpStorage.getTodayReps();
-        _cachedPrSet = PushUpStorage.getPrSet();
-        _cachedPrDay = PushUpStorage.getPrDay();
-        _cachedDays  = PushUpStorage.getRolling7Days();
+        _cachedToday    = PushUpStorage.getTodayReps();
+        _cachedPrSet    = PushUpStorage.getPrSet();
+        _cachedPrDay    = PushUpStorage.getPrDay();
+        _cachedLastSets = PushUpStorage.getLastWorkoutSets();
+        _cachedLastReps = PushUpStorage.getLastWorkoutReps();
+        _cachedDays     = PushUpStorage.getRolling7Days();
     }
 
     function onLayout(dc as Graphics.Dc) as Void {
@@ -130,11 +135,11 @@ class PushUpContainerView extends WatchUi.View {
     public function setQuickElapsedTime(timeStr as String) as Void {
         _quickTimeText = timeStr;
     }
-    public function setQuickSampleCount(samples as Number) as Void {
-        _quickSampleText = "Samples: " + samples.toString();
-    }
     public function setQuickStatus(text as String) as Void {
         _quickStatusText = text;
+    }
+    public function setQuickPulse(pulse as Boolean) as Void {
+        _quickPulse = pulse;
     }
 
     // --- State setters for Multi-Set ---
@@ -156,6 +161,9 @@ class PushUpContainerView extends WatchUi.View {
     public function setMultiSampleText(text as String) as Void {
         _multiSampleText = text;
     }
+    public function setMultiPulse(pulse as Boolean) as Void {
+        _multiPulse = pulse;
+    }
 
     public function isRecordingAny() as Boolean {
         return _quickIsRecording || _multiIsRecording;
@@ -168,7 +176,7 @@ class PushUpContainerView extends WatchUi.View {
         var cx = w / 2;
 
         // Clear background (AMOLED black)
-        dc.setColor(Graphics.COLOR_BLACK, Graphics.COLOR_BLACK);
+        dc.setColor(PushUpTheme.COLOR_BG, PushUpTheme.COLOR_BG);
         dc.clear();
 
         // Calculate page vertical positions relative to _scrollY
@@ -196,84 +204,96 @@ class PushUpContainerView extends WatchUi.View {
     // --- Page 0: Quick Set ---
     private function renderQuickSet(dc as Graphics.Dc, cx as Number, yOff as Number) as Void {
         var h = dc.getHeight();
-        var numFont = (h >= 360) ? Graphics.FONT_NUMBER_THAI_HOT : Graphics.FONT_NUMBER_HOT;
+        var numFont = PushUpTheme.getHeroFont(h);
 
         if (_quickIsRecording) {
-            dc.setColor(Graphics.COLOR_LT_GRAY, Graphics.COLOR_TRANSPARENT);
-            dc.drawText(cx, yOff + (h * 0.11).toNumber(), Graphics.FONT_SMALL, _quickStatusText, Graphics.TEXT_JUSTIFY_CENTER);
+            var titleY = yOff + (h * PushUpTheme.Y_TITLE).toNumber();
+            var titleText = "QUICK SET";
+            var dims = dc.getTextDimensions(titleText, Graphics.FONT_SMALL);
+            PushUpTheme.drawRecordingDot(dc, cx - (dims[0] / 2) - 10, titleY + (dims[1] / 2), _quickPulse);
+            dc.setColor(PushUpTheme.COLOR_PRIMARY, Graphics.COLOR_TRANSPARENT);
+            dc.drawText(cx, titleY, Graphics.FONT_SMALL, titleText, Graphics.TEXT_JUSTIFY_CENTER);
 
-            dc.setColor(Graphics.COLOR_GREEN, Graphics.COLOR_TRANSPARENT);
-            dc.drawText(cx, yOff + (h * 0.23).toNumber(), numFont, _quickReps.toString(), Graphics.TEXT_JUSTIFY_CENTER);
+            dc.setColor(PushUpTheme.COLOR_LIVE, Graphics.COLOR_TRANSPARENT);
+            dc.drawText(cx, yOff + (h * PushUpTheme.Y_HERO).toNumber(), numFont, _quickReps.toString(), Graphics.TEXT_JUSTIFY_CENTER);
 
-            dc.setColor(Graphics.COLOR_LT_GRAY, Graphics.COLOR_TRANSPARENT);
-            dc.drawText(cx, yOff + (h * 0.57).toNumber(), Graphics.FONT_XTINY, "REPS", Graphics.TEXT_JUSTIFY_CENTER);
+            dc.setColor(PushUpTheme.COLOR_PRIMARY, Graphics.COLOR_TRANSPARENT);
+            dc.drawText(cx, yOff + (h * 0.62).toNumber(), Graphics.FONT_MEDIUM, _quickTimeText, Graphics.TEXT_JUSTIFY_CENTER);
 
-            dc.setColor(Graphics.COLOR_WHITE, Graphics.COLOR_TRANSPARENT);
-            dc.drawText(cx, yOff + (h * 0.65).toNumber(), Graphics.FONT_MEDIUM, _quickTimeText, Graphics.TEXT_JUSTIFY_CENTER);
-
-            dc.setColor(Graphics.COLOR_DK_GRAY, Graphics.COLOR_TRANSPARENT);
-            dc.drawText(cx, yOff + (h * 0.81).toNumber(), Graphics.FONT_XTINY, _quickSampleText, Graphics.TEXT_JUSTIFY_CENTER);
+            dc.setColor(PushUpTheme.COLOR_SECONDARY, Graphics.COLOR_TRANSPARENT);
+            dc.drawText(cx, yOff + (h * PushUpTheme.Y_STAT_2).toNumber(), Graphics.FONT_XTINY, _quickStatusText, Graphics.TEXT_JUSTIFY_CENTER);
         } else {
-            dc.setColor(Graphics.COLOR_WHITE, Graphics.COLOR_TRANSPARENT);
-            dc.drawText(cx, yOff + (h * 0.11).toNumber(), Graphics.FONT_SMALL, "QUICK SET", Graphics.TEXT_JUSTIFY_CENTER);
-
-            dc.setColor(Graphics.COLOR_WHITE, Graphics.COLOR_TRANSPARENT);
-            dc.drawText(cx, yOff + (h * 0.23).toNumber(), numFont, "0", Graphics.TEXT_JUSTIFY_CENTER);
-
-            dc.setColor(Graphics.COLOR_LT_GRAY, Graphics.COLOR_TRANSPARENT);
-            dc.drawText(cx, yOff + (h * 0.57).toNumber(), Graphics.FONT_XTINY, "START to record", Graphics.TEXT_JUSTIFY_CENTER);
+            dc.setColor(PushUpTheme.COLOR_PRIMARY, Graphics.COLOR_TRANSPARENT);
+            dc.drawText(cx, yOff + (h * PushUpTheme.Y_TITLE).toNumber(), Graphics.FONT_SMALL, "QUICK SET", Graphics.TEXT_JUSTIFY_CENTER);
 
             var today = _cachedToday;
             var prSet = _cachedPrSet;
-            dc.setColor(Graphics.COLOR_GREEN, Graphics.COLOR_TRANSPARENT);
-            dc.drawText(cx, yOff + (h * 0.67).toNumber(), Graphics.FONT_TINY, "Today: " + today + " reps", Graphics.TEXT_JUSTIFY_CENTER);
+            dc.setColor(PushUpTheme.COLOR_PRIMARY, Graphics.COLOR_TRANSPARENT);
+            dc.drawText(cx, yOff + (h * PushUpTheme.Y_HERO).toNumber(), numFont, today.toString(), Graphics.TEXT_JUSTIFY_CENTER);
+
+            dc.setColor(PushUpTheme.COLOR_SECONDARY, Graphics.COLOR_TRANSPARENT);
+            dc.drawText(cx, yOff + (h * PushUpTheme.Y_SUB_HERO).toNumber(), Graphics.FONT_XTINY, "today", Graphics.TEXT_JUSTIFY_CENTER);
 
             if (prSet > 0) {
-                dc.setColor(Graphics.COLOR_YELLOW, Graphics.COLOR_TRANSPARENT);
-                dc.drawText(cx, yOff + (h * 0.77).toNumber(), Graphics.FONT_XTINY, "PR Set: " + prSet + " reps", Graphics.TEXT_JUSTIFY_CENTER);
+                dc.setColor(PushUpTheme.COLOR_PR, Graphics.COLOR_TRANSPARENT);
+                dc.drawText(cx, yOff + (h * PushUpTheme.Y_STAT_1).toNumber(), Graphics.FONT_XTINY, "PR Set " + prSet, Graphics.TEXT_JUSTIFY_CENTER);
             }
 
-            dc.setColor(Graphics.COLOR_DK_GRAY, Graphics.COLOR_TRANSPARENT);
-            dc.drawText(cx, yOff + (h * 0.85).toNumber(), Graphics.FONT_XTINY, "DOWN for Multi-Set", Graphics.TEXT_JUSTIFY_CENTER);
+            if (yOff == 0) {
+                PushUpTheme.drawStartArc(dc, PushUpTheme.COLOR_LIVE);
+            }
+            PushUpTheme.drawDownChevron(dc, cx, yOff + (h * 0.90).toNumber());
         }
     }
 
     // --- Page 1: Multi-Set Workout ---
     private function renderMultiSet(dc as Graphics.Dc, cx as Number, yOff as Number) as Void {
         var h = dc.getHeight();
-        var numFont = (h >= 360) ? Graphics.FONT_NUMBER_THAI_HOT : Graphics.FONT_NUMBER_HOT;
+        var numFont = PushUpTheme.getHeroFont(h);
 
         if (_multiIsRecording) {
-            dc.setColor(Graphics.COLOR_ORANGE, Graphics.COLOR_TRANSPARENT);
-            dc.drawText(cx, yOff + (h * 0.09).toNumber(), Graphics.FONT_SMALL, "SET " + _multiSetNum, Graphics.TEXT_JUSTIFY_CENTER);
+            var titleY = yOff + (h * PushUpTheme.Y_TITLE).toNumber();
+            var titleText = "SET " + _multiSetNum;
+            var dims = dc.getTextDimensions(titleText, Graphics.FONT_SMALL);
+            PushUpTheme.drawRecordingDot(dc, cx - (dims[0] / 2) - 10, titleY + (dims[1] / 2), _multiPulse);
+            dc.setColor(PushUpTheme.COLOR_MULTI, Graphics.COLOR_TRANSPARENT);
+            dc.drawText(cx, titleY, Graphics.FONT_SMALL, titleText, Graphics.TEXT_JUSTIFY_CENTER);
 
-            dc.setColor(Graphics.COLOR_GREEN, Graphics.COLOR_TRANSPARENT);
-            dc.drawText(cx, yOff + (h * 0.22).toNumber(), numFont, _multiSetReps.toString(), Graphics.TEXT_JUSTIFY_CENTER);
+            dc.setColor(PushUpTheme.COLOR_LIVE, Graphics.COLOR_TRANSPARENT);
+            dc.drawText(cx, yOff + (h * PushUpTheme.Y_HERO).toNumber(), numFont, _multiSetReps.toString(), Graphics.TEXT_JUSTIFY_CENTER);
 
-            dc.setColor(Graphics.COLOR_LT_GRAY, Graphics.COLOR_TRANSPARENT);
-            dc.drawText(cx, yOff + (h * 0.55).toNumber(), Graphics.FONT_XTINY, "REPS", Graphics.TEXT_JUSTIFY_CENTER);
-
-            dc.setColor(Graphics.COLOR_WHITE, Graphics.COLOR_TRANSPARENT);
+            dc.setColor(PushUpTheme.COLOR_PRIMARY, Graphics.COLOR_TRANSPARENT);
             dc.drawText(cx, yOff + (h * 0.62).toNumber(), Graphics.FONT_MEDIUM, _multiTimeText, Graphics.TEXT_JUSTIFY_CENTER);
 
-            dc.setColor(Graphics.COLOR_DK_GRAY, Graphics.COLOR_TRANSPARENT);
-            dc.drawText(cx, yOff + (h * 0.78).toNumber(), Graphics.FONT_XTINY, "Total: " + _multiTotalReps + " reps", Graphics.TEXT_JUSTIFY_CENTER);
+            var subText = (_multiSampleText.length() > 0) ? _multiSampleText : ("Total " + _multiTotalReps);
+            dc.setColor(PushUpTheme.COLOR_SECONDARY, Graphics.COLOR_TRANSPARENT);
+            dc.drawText(cx, yOff + (h * PushUpTheme.Y_STAT_2).toNumber(), Graphics.FONT_XTINY, subText, Graphics.TEXT_JUSTIFY_CENTER);
         } else {
-            dc.setColor(Graphics.COLOR_ORANGE, Graphics.COLOR_TRANSPARENT);
-            dc.drawText(cx, yOff + (h * 0.09).toNumber(), Graphics.FONT_SMALL, "MULTI-SET", Graphics.TEXT_JUSTIFY_CENTER);
+            dc.setColor(PushUpTheme.COLOR_MULTI, Graphics.COLOR_TRANSPARENT);
+            dc.drawText(cx, yOff + (h * PushUpTheme.Y_TITLE).toNumber(), Graphics.FONT_SMALL, "MULTI-SET", Graphics.TEXT_JUSTIFY_CENTER);
 
-            dc.setColor(Graphics.COLOR_WHITE, Graphics.COLOR_TRANSPARENT);
-            dc.drawText(cx, yOff + (h * 0.22).toNumber(), numFont, _multiSetNum.toString(), Graphics.TEXT_JUSTIFY_CENTER);
+            PushUpTheme.drawSetDotsIcon(dc, cx, yOff + (h * 0.33).toNumber());
 
-            dc.setColor(Graphics.COLOR_LT_GRAY, Graphics.COLOR_TRANSPARENT);
-            dc.drawText(cx, yOff + (h * 0.55).toNumber(), Graphics.FONT_XTINY, "Ready for Set " + _multiSetNum, Graphics.TEXT_JUSTIFY_CENTER);
+            if (_cachedLastReps > 0) {
+                dc.setColor(PushUpTheme.COLOR_SECONDARY, Graphics.COLOR_TRANSPARENT);
+                dc.drawText(cx, yOff + (h * 0.41).toNumber(), Graphics.FONT_XTINY, "Last workout", Graphics.TEXT_JUSTIFY_CENTER);
 
-            var today = _cachedToday;
-            dc.setColor(Graphics.COLOR_GREEN, Graphics.COLOR_TRANSPARENT);
-            dc.drawText(cx, yOff + (h * 0.67).toNumber(), Graphics.FONT_TINY, "Today: " + today + " reps", Graphics.TEXT_JUSTIFY_CENTER);
+                var setsLabel = (_cachedLastSets == 1) ? " set · " : " sets · ";
+                var lastText = _cachedLastSets.toString() + setsLabel + _cachedLastReps.toString();
+                dc.setColor(PushUpTheme.COLOR_PRIMARY, Graphics.COLOR_TRANSPARENT);
+                dc.drawText(cx, yOff + (h * 0.47).toNumber(), Graphics.FONT_MEDIUM, lastText, Graphics.TEXT_JUSTIFY_CENTER);
+            } else {
+                dc.setColor(PushUpTheme.COLOR_PRIMARY, Graphics.COLOR_TRANSPARENT);
+                dc.drawText(cx, yOff + (h * 0.45).toNumber(), Graphics.FONT_MEDIUM, "Set " + _multiSetNum, Graphics.TEXT_JUSTIFY_CENTER);
+            }
 
-            dc.setColor(Graphics.COLOR_DK_GRAY, Graphics.COLOR_TRANSPARENT);
-            dc.drawText(cx, yOff + (h * 0.85).toNumber(), Graphics.FONT_XTINY, "DOWN for History", Graphics.TEXT_JUSTIFY_CENTER);
+            dc.setColor(PushUpTheme.COLOR_SECONDARY, Graphics.COLOR_TRANSPARENT);
+            dc.drawText(cx, yOff + (h * PushUpTheme.Y_STAT_1).toNumber(), Graphics.FONT_XTINY, _cachedToday + " today", Graphics.TEXT_JUSTIFY_CENTER);
+
+            if (yOff == 0) {
+                PushUpTheme.drawStartArc(dc, PushUpTheme.COLOR_LIVE);
+            }
+            PushUpTheme.drawDownChevron(dc, cx, yOff + (h * 0.90).toNumber());
         }
     }
 
@@ -298,21 +318,24 @@ class PushUpContainerView extends WatchUi.View {
         var prDay = _cachedPrDay;
         var prSet = _cachedPrSet;
 
-        // Title & Average
-        dc.setColor(Graphics.COLOR_LT_GRAY, Graphics.COLOR_TRANSPARENT);
-        dc.drawText(cx, yOff + (h * 0.07).toNumber(), Graphics.FONT_XTINY, "Push-Ups", Graphics.TEXT_JUSTIFY_CENTER);
+        // Title & 7-Day Summary (aligned to shared Y_TITLE rhythm)
+        dc.setColor(PushUpTheme.COLOR_PRIMARY, Graphics.COLOR_TRANSPARENT);
+        dc.drawText(cx, yOff + (h * PushUpTheme.Y_TITLE).toNumber(), Graphics.FONT_SMALL, "7 DAYS", Graphics.TEXT_JUSTIFY_CENTER);
 
-        dc.setColor(Graphics.COLOR_WHITE, Graphics.COLOR_TRANSPARENT);
-        dc.drawText(cx, yOff + (h * 0.12).toNumber(), Graphics.FONT_LARGE, avgReps + " Avg.", Graphics.TEXT_JUSTIFY_CENTER);
+        dc.setColor(PushUpTheme.COLOR_SECONDARY, Graphics.COLOR_TRANSPARENT);
+        dc.drawText(cx, yOff + (h * 0.21).toNumber(), Graphics.FONT_XTINY, weekTotal + " reps · " + avgReps + "/day", Graphics.TEXT_JUSTIFY_CENTER);
 
-        // Scale & Grid Lines
-        var scaleMax = maxReps;
+        // Scale & Grid Lines (round up to clean multiples)
+        var scaleMax = ((maxReps + 9) / 10) * 10;
         if (scaleMax < 50) {
             scaleMax = 50;
         }
+        if ((scaleMax % 20) != 0 && scaleMax > 50) {
+            scaleMax += 10;
+        }
 
-        var chartTop    = yOff + (h * 0.29).toNumber();
-        var chartBottom = yOff + (h * 0.59).toNumber();
+        var chartTop    = yOff + (h * 0.30).toNumber();
+        var chartBottom = yOff + (h * 0.66).toNumber();
         var chartHeight = chartBottom - chartTop;
 
         var chartWidth = (w * 0.54).toNumber();
@@ -320,17 +343,17 @@ class PushUpContainerView extends WatchUi.View {
         var chartRight = chartLeft + chartWidth;
 
         // Top guideline (100% scale)
-        dc.setColor(Graphics.COLOR_DK_GRAY, Graphics.COLOR_TRANSPARENT);
+        dc.setColor(PushUpTheme.COLOR_MUTED, Graphics.COLOR_TRANSPARENT);
         dc.drawLine(chartLeft, chartTop, chartRight, chartTop);
-        dc.setColor(Graphics.COLOR_LT_GRAY, Graphics.COLOR_TRANSPARENT);
+        dc.setColor(PushUpTheme.COLOR_SECONDARY, Graphics.COLOR_TRANSPARENT);
         dc.drawText(chartRight + 4, chartTop - 7, Graphics.FONT_XTINY, scaleMax.toString(), Graphics.TEXT_JUSTIFY_LEFT);
 
         // Mid guideline (50% scale)
         var yMid   = chartTop + (chartHeight / 2);
         var midVal = scaleMax / 2;
-        dc.setColor(Graphics.COLOR_DK_GRAY, Graphics.COLOR_TRANSPARENT);
+        dc.setColor(PushUpTheme.COLOR_MUTED, Graphics.COLOR_TRANSPARENT);
         dc.drawLine(chartLeft, yMid, chartRight, yMid);
-        dc.setColor(Graphics.COLOR_LT_GRAY, Graphics.COLOR_TRANSPARENT);
+        dc.setColor(PushUpTheme.COLOR_SECONDARY, Graphics.COLOR_TRANSPARENT);
         dc.drawText(chartRight + 4, yMid - 7, Graphics.FONT_XTINY, midVal.toString(), Graphics.TEXT_JUSTIFY_LEFT);
 
         // 7 Bars
@@ -339,15 +362,16 @@ class PushUpContainerView extends WatchUi.View {
         var spacing       = (chartWidth - totalBarWidth) / (numDays - 1);
 
         for (var i = 0; i < numDays; i++) {
-            var dayObj = daysData[i];
-            var reps   = dayObj[:reps] as Number;
-            var letter = dayObj[:dayLetter] as String;
-            var barX   = chartLeft + i * (barWidth + spacing);
+            var dayObj  = daysData[i];
+            var reps    = dayObj[:reps] as Number;
+            var letter  = dayObj[:dayLetter] as String;
+            var barX    = chartLeft + i * (barWidth + spacing);
+            var isToday = (i == (numDays - 1));
 
             if (reps == 0) {
                 var dashH = 2;
                 var dashY = chartBottom - dashH;
-                dc.setColor(Graphics.COLOR_DK_GRAY, Graphics.COLOR_TRANSPARENT);
+                dc.setColor(PushUpTheme.COLOR_MUTED, Graphics.COLOR_TRANSPARENT);
                 dc.fillRectangle(barX, dashY, barWidth, dashH);
             } else {
                 var barH = (reps * chartHeight) / scaleMax;
@@ -355,38 +379,29 @@ class PushUpContainerView extends WatchUi.View {
                 if (barH > chartHeight) { barH = chartHeight; }
                 var barY = chartBottom - barH;
 
-                // Blue bars for push-ups (distinguishing from pull-up app green)
-                if (reps >= 100) {
-                    dc.setColor(Graphics.COLOR_GREEN, Graphics.COLOR_TRANSPARENT);
+                if (prDay > 0 && reps == prDay) {
+                    dc.setColor(PushUpTheme.COLOR_PR, Graphics.COLOR_TRANSPARENT);
+                } else if (isToday) {
+                    dc.setColor(PushUpTheme.COLOR_BAR_TODAY, Graphics.COLOR_TRANSPARENT);
                 } else {
-                    dc.setColor(Graphics.COLOR_BLUE, Graphics.COLOR_TRANSPARENT);
+                    dc.setColor(PushUpTheme.COLOR_BAR, Graphics.COLOR_TRANSPARENT);
                 }
 
                 dc.fillRoundedRectangle(barX, barY, barWidth, barH, 2);
-
-                // If this day matches all-time Day PR, highlight with gold dot above bar
-                if (prDay > 0 && reps == prDay) {
-                    dc.setColor(Graphics.COLOR_YELLOW, Graphics.COLOR_TRANSPARENT);
-                    dc.fillCircle(barX + (barWidth / 2), barY - 4, 2);
-                }
             }
 
-            dc.setColor(Graphics.COLOR_WHITE, Graphics.COLOR_TRANSPARENT);
+            dc.setColor(isToday ? PushUpTheme.COLOR_PRIMARY : PushUpTheme.COLOR_SECONDARY, Graphics.COLOR_TRANSPARENT);
             dc.drawText(barX + (barWidth / 2), chartBottom + 4, Graphics.FONT_XTINY, letter, Graphics.TEXT_JUSTIFY_CENTER);
         }
 
         // Solid X-Axis Baseline
-        dc.setColor(Graphics.COLOR_LT_GRAY, Graphics.COLOR_TRANSPARENT);
+        dc.setColor(PushUpTheme.COLOR_SECONDARY, Graphics.COLOR_TRANSPARENT);
         dc.drawLine(chartLeft - 4, chartBottom, chartRight + 4, chartBottom);
 
-        // All-time PR badge banner
+        // All-time PR summary
         if (prSet > 0 || prDay > 0) {
-            dc.setColor(Graphics.COLOR_YELLOW, Graphics.COLOR_TRANSPARENT);
-            dc.drawText(cx, yOff + (h * 0.74).toNumber(), Graphics.FONT_XTINY, "PR Set " + prSet + " | Day " + prDay, Graphics.TEXT_JUSTIFY_CENTER);
+            dc.setColor(PushUpTheme.COLOR_PR, Graphics.COLOR_TRANSPARENT);
+            dc.drawText(cx, yOff + (h * 0.80).toNumber(), Graphics.FONT_XTINY, "PR Set " + prSet + " · Day " + prDay, Graphics.TEXT_JUSTIFY_CENTER);
         }
-
-        // Navigation Hint
-        dc.setColor(Graphics.COLOR_DK_GRAY, Graphics.COLOR_TRANSPARENT);
-        dc.drawText(cx, yOff + (h * 0.85).toNumber(), Graphics.FONT_XTINY, "UP for Multi-Set", Graphics.TEXT_JUSTIFY_CENTER);
     }
 }

@@ -11,12 +11,14 @@ class PushUpRestView extends WatchUi.View {
     private var _lastSetReps  as Number = 0;
     private var _totalReps    as Number = 0;
     private var _currentSet   as Number = 1;
+    private var _targetSec    as Number = 0;
 
     function initialize(lastSetReps as Number, totalReps as Number, nextSetNumber as Number) {
         View.initialize();
         _lastSetReps = lastSetReps;
         _totalReps   = totalReps;
         _currentSet  = nextSetNumber;
+        _targetSec   = PushUpStorage.getRestTargetSec();
     }
 
     function onLayout(dc as Graphics.Dc) as Void {
@@ -31,34 +33,50 @@ class PushUpRestView extends WatchUi.View {
         var w  = dc.getWidth();
         var h  = dc.getHeight();
         var cx = w / 2;
-        var numFont = (h >= 360) ? Graphics.FONT_NUMBER_THAI_HOT : Graphics.FONT_NUMBER_HOT;
 
-        // Clear background.
-        dc.setColor(Graphics.COLOR_BLACK, Graphics.COLOR_BLACK);
+        // Clear background
+        dc.setColor(PushUpTheme.COLOR_BG, PushUpTheme.COLOR_BG);
         dc.clear();
 
-        // 1. Header: "REST"
-        dc.setColor(Graphics.COLOR_BLUE, Graphics.COLOR_TRANSPARENT);
-        dc.drawText(cx, (h * 0.09).toNumber(), Graphics.FONT_SMALL, "REST", Graphics.TEXT_JUSTIFY_CENTER);
+        // 1. Circular rest progress ring + 2 o'clock START arc.
+        // In default stopwatch mode (_targetSec == 0), sweep once every 60s.
+        var progress   = 0.0f;
+        var ringColor  = PushUpTheme.COLOR_REST;
+        var headerText = "REST";
 
-        // 2. Large Rest Timer (MM:SS)
-        var m = _restSeconds / 60;
-        var s = _restSeconds % 60;
-        var timerStr = m.format("%02d") + ":" + s.format("%02d");
-        dc.setColor(Graphics.COLOR_WHITE, Graphics.COLOR_TRANSPARENT);
-        dc.drawText(cx, (h * 0.22).toNumber(), numFont, timerStr, Graphics.TEXT_JUSTIFY_CENTER);
+        if (_targetSec > 0) {
+            var isReady = (_restSeconds >= _targetSec);
+            progress = _restSeconds.toFloat() / _targetSec.toFloat();
+            if (isReady) {
+                ringColor  = PushUpTheme.COLOR_LIVE;
+                headerText = "READY";
+            }
+        } else {
+            var secInMin = _restSeconds % 60;
+            progress = (_restSeconds > 0 && secInMin == 0) ? 1.0f : (secInMin.toFloat() / 60.0f);
+        }
 
-        // 3. Last Set info
-        dc.setColor(Graphics.COLOR_GREEN, Graphics.COLOR_TRANSPARENT);
-        dc.drawText(cx, (h * 0.55).toNumber(), Graphics.FONT_SMALL, "Last Set: " + _lastSetReps + " reps", Graphics.TEXT_JUSTIFY_CENTER);
+        PushUpTheme.drawBezelRing(dc, progress, PushUpTheme.COLOR_MUTED, ringColor);
+        PushUpTheme.drawStartArcOverRing(dc, PushUpTheme.COLOR_LIVE);
 
-        // 4. Total Workout Reps & Next Set Preview
-        dc.setColor(Graphics.COLOR_LT_GRAY, Graphics.COLOR_TRANSPARENT);
-        dc.drawText(cx, (h * 0.65).toNumber(), Graphics.FONT_XTINY, "Total: " + _totalReps + " reps", Graphics.TEXT_JUSTIFY_CENTER);
+        // 2. Header: "REST" (or "READY" when optional target is reached)
+        dc.setColor(ringColor, Graphics.COLOR_TRANSPARENT);
+        dc.drawText(cx, (h * PushUpTheme.Y_TITLE).toNumber(), Graphics.FONT_SMALL, headerText, Graphics.TEXT_JUSTIFY_CENTER);
 
-        // 5. Button Hints
-        dc.setColor(Graphics.COLOR_DK_GRAY, Graphics.COLOR_TRANSPARENT);
-        dc.drawText(cx, (h * 0.76).toNumber(), Graphics.FONT_XTINY, "START: Set " + _currentSet, Graphics.TEXT_JUSTIFY_CENTER);
-        dc.drawText(cx, (h * 0.85).toNumber(), Graphics.FONT_XTINY, "BACK to Finish", Graphics.TEXT_JUSTIFY_CENTER);
+        // 3. Rest Timer (M:SS)
+        var timerStr = PushUpTheme.formatTime(_restSeconds);
+        dc.setColor(PushUpTheme.COLOR_PRIMARY, Graphics.COLOR_TRANSPARENT);
+        dc.drawText(cx, (h * 0.27).toNumber(), PushUpTheme.getRestTimerFont(h), timerStr, Graphics.TEXT_JUSTIFY_CENTER);
+
+        // 4. Calm summary line
+        dc.setColor(PushUpTheme.COLOR_SECONDARY, Graphics.COLOR_TRANSPARENT);
+        dc.drawText(cx, (h * 0.58).toNumber(), Graphics.FONT_XTINY, "Last " + _lastSetReps + " · Total " + _totalReps, Graphics.TEXT_JUSTIFY_CENTER);
+
+        // 5. Next set cue & finish hint
+        dc.setColor(PushUpTheme.COLOR_SECONDARY, Graphics.COLOR_TRANSPARENT);
+        dc.drawText(cx, (h * 0.69).toNumber(), Graphics.FONT_XTINY, "Next: Set " + _currentSet, Graphics.TEXT_JUSTIFY_CENTER);
+
+        dc.setColor(PushUpTheme.COLOR_SECONDARY, Graphics.COLOR_TRANSPARENT);
+        dc.drawText(cx, (h * PushUpTheme.Y_HINT).toNumber(), Graphics.FONT_XTINY, "Back: finish", Graphics.TEXT_JUSTIFY_CENTER);
     }
 }

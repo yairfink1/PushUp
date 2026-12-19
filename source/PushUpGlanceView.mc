@@ -3,7 +3,7 @@ import Toybox.Lang;
 import Toybox.WatchUi;
 
 // ---------------------------------------------------------------------------
-// PushUpGlanceView - displays today's and weekly repetitions in the glance list.
+// PushUpGlanceView - displays today's and rolling 7-day reps in the glance list.
 //
 // Annotated with (:glance) for strict memory efficiency.
 // ---------------------------------------------------------------------------
@@ -19,30 +19,50 @@ class PushUpGlanceView extends WatchUi.GlanceView {
     }
 
     function onUpdate(dc as Graphics.Dc) as Void {
+        var w = dc.getWidth();
         var h = dc.getHeight();
         var todayReps = PushUpStorage.getTodayReps();
-        var weekReps  = PushUpStorage.getWeekReps();
+        var weekReps  = PushUpStorage.getRolling7DayTotal();
 
-        dc.setColor(Graphics.COLOR_BLACK, Graphics.COLOR_BLACK);
+        dc.setColor(PushUpTheme.COLOR_BG, PushUpTheme.COLOR_BG);
         dc.clear();
 
         var titleFont  = (Graphics has :FONT_GLANCE) ? Graphics.FONT_GLANCE : Graphics.FONT_TINY;
         var metricFont = (Graphics has :FONT_XTINY)  ? Graphics.FONT_XTINY  : titleFont;
 
         // 1. App Title
-        dc.setColor(Graphics.COLOR_WHITE, Graphics.COLOR_TRANSPARENT);
-        dc.drawText(0, (h * 0.05).toNumber(), titleFont, "Push Ups", Graphics.TEXT_JUSTIFY_LEFT);
+        dc.setColor(PushUpTheme.COLOR_PRIMARY, Graphics.COLOR_TRANSPARENT);
+        dc.drawText(0, (h * 0.05).toNumber(), titleFont, "Push-Ups", Graphics.TEXT_JUSTIFY_LEFT);
 
         // 2. Line 1: Today's reps
-        var todayColor = (todayReps > 0) ? Graphics.COLOR_GREEN : Graphics.COLOR_LT_GRAY;
+        var todayColor = (todayReps > 0) ? PushUpTheme.COLOR_LIVE : PushUpTheme.COLOR_SECONDARY;
         dc.setColor(todayColor, Graphics.COLOR_TRANSPARENT);
         var todayText = todayReps.toString() + ((todayReps == 1) ? " rep today" : " reps today");
-        dc.drawText(0, (h * 0.38).toNumber(), metricFont, todayText, Graphics.TEXT_JUSTIFY_LEFT);
+        dc.drawText(0, (h * 0.34).toNumber(), metricFont, todayText, Graphics.TEXT_JUSTIFY_LEFT);
 
-        // 3. Line 2: Weekly reps
-        var weekColor = (weekReps > 0) ? Graphics.COLOR_LT_GRAY : Graphics.COLOR_DK_GRAY;
+        // 3. Sleek progress bar scaled to PR Day (fallback 50)
+        var target = PushUpStorage.getPrDay();
+        if (target < 50) {
+            target = 50;
+        }
+        var barW = (w * 0.85).toNumber();
+        var barH = 4;
+        var barY = (h * 0.58).toNumber();
+        dc.setColor(PushUpTheme.COLOR_MUTED, Graphics.COLOR_TRANSPARENT);
+        dc.fillRoundedRectangle(0, barY, barW, barH, 2);
+
+        if (todayReps > 0) {
+            var fillW = (todayReps * barW) / target;
+            if (fillW > barW) { fillW = barW; }
+            if (fillW < 4) { fillW = 4; }
+            dc.setColor(PushUpTheme.COLOR_LIVE, Graphics.COLOR_TRANSPARENT);
+            dc.fillRoundedRectangle(0, barY, fillW, barH, 2);
+        }
+
+        // 4. Line 2: Rolling 7-day reps (matches History page)
+        var weekColor = (weekReps > 0) ? PushUpTheme.COLOR_SECONDARY : PushUpTheme.COLOR_MUTED;
         dc.setColor(weekColor, Graphics.COLOR_TRANSPARENT);
-        var weekText = weekReps.toString() + ((weekReps == 1) ? " rep this week" : " reps this week");
-        dc.drawText(0, (h * 0.68).toNumber(), metricFont, weekText, Graphics.TEXT_JUSTIFY_LEFT);
+        var weekText = weekReps.toString() + ((weekReps == 1) ? " rep · 7 days" : " reps · 7 days");
+        dc.drawText(0, (h * 0.70).toNumber(), metricFont, weekText, Graphics.TEXT_JUSTIFY_LEFT);
     }
 }

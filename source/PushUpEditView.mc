@@ -26,36 +26,44 @@ class PushUpEditView extends WatchUi.View {
         var w  = dc.getWidth();
         var h  = dc.getHeight();
         var cx = w / 2;
-        var numFont = (h >= 360) ? Graphics.FONT_NUMBER_THAI_HOT : Graphics.FONT_NUMBER_HOT;
+        var numFont = PushUpTheme.getHeroFont(h);
 
-        // Background.
-        dc.setColor(Graphics.COLOR_BLACK, Graphics.COLOR_BLACK);
+        // Background
+        dc.setColor(PushUpTheme.COLOR_BG, PushUpTheme.COLOR_BG);
         dc.clear();
 
-        // 1. Title
-        var titleText = _isMultiSet ? ("SET " + _setNumber + " DONE") : "PUSH UP DONE";
-        dc.setColor(Graphics.COLOR_WHITE, Graphics.COLOR_TRANSPARENT);
-        dc.drawText(cx, (h * 0.12).toNumber(), Graphics.FONT_SMALL, titleText, Graphics.TEXT_JUSTIFY_CENTER);
-
-        // 2. Large editable rep count
         var isPr = (_repCount > PushUpStorage.getPrSet());
-        var repColor = isPr ? Graphics.COLOR_YELLOW : Graphics.COLOR_ORANGE;
-        dc.setColor(repColor, Graphics.COLOR_TRANSPARENT);
-        dc.drawText(cx, (h * 0.25).toNumber(), numFont, _repCount.toString(), Graphics.TEXT_JUSTIFY_CENTER);
-
-        // 3. Hints
-        dc.setColor(Graphics.COLOR_LT_GRAY, Graphics.COLOR_TRANSPARENT);
-        dc.drawText(cx, (h * 0.60).toNumber(), Graphics.FONT_XTINY, "UP / DOWN to adjust", Graphics.TEXT_JUSTIFY_CENTER);
-
-        var saveHint = _isMultiSet ? "START: Save & Rest" : "START: Save";
-        dc.setColor(Graphics.COLOR_WHITE, Graphics.COLOR_TRANSPARENT);
-        dc.drawText(cx, (h * 0.68).toNumber(), Graphics.FONT_XTINY, saveHint, Graphics.TEXT_JUSTIFY_CENTER);
-        dc.setColor(Graphics.COLOR_LT_GRAY, Graphics.COLOR_TRANSPARENT);
-        dc.drawText(cx, (h * 0.76).toNumber(), Graphics.FONT_XTINY, "BACK: Discard", Graphics.TEXT_JUSTIFY_CENTER);
-
         if (isPr) {
-            dc.setColor(Graphics.COLOR_YELLOW, Graphics.COLOR_TRANSPARENT);
-            dc.drawText(cx, (h * 0.85).toNumber(), Graphics.FONT_XTINY, "* NEW RECORD *", Graphics.TEXT_JUSTIFY_CENTER);
+            PushUpTheme.drawBezelRing(dc, 1.0f, PushUpTheme.COLOR_MUTED, PushUpTheme.COLOR_PR);
+        }
+
+        // 1. Title
+        var titleText = _isMultiSet ? ("SET " + _setNumber + " DONE") : "SET DONE";
+        dc.setColor(PushUpTheme.COLOR_PRIMARY, Graphics.COLOR_TRANSPARENT);
+        dc.drawText(cx, (h * PushUpTheme.Y_TITLE).toNumber(), Graphics.FONT_SMALL, titleText, Graphics.TEXT_JUSTIFY_CENTER);
+
+        // 2. Large editable rep count (true gold only when beating PR)
+        var repColor = isPr ? PushUpTheme.COLOR_PR : PushUpTheme.COLOR_PRIMARY;
+        dc.setColor(repColor, Graphics.COLOR_TRANSPARENT);
+        dc.drawText(cx, (h * PushUpTheme.Y_HERO).toNumber(), numFont, _repCount.toString(), Graphics.TEXT_JUSTIFY_CENTER);
+
+        // 3. Unit caption
+        dc.setColor(PushUpTheme.COLOR_SECONDARY, Graphics.COLOR_TRANSPARENT);
+        dc.drawText(cx, (h * PushUpTheme.Y_SUB_HERO).toNumber(), Graphics.FONT_XTINY, (_repCount == 1) ? "rep" : "reps", Graphics.TEXT_JUSTIFY_CENTER);
+
+        // 4. Optional PR trophy badge & 2 o'clock START arc.
+        // Hide hint in PR state so ring, trophy, and NEW PR have breathing room;
+        // cut a black gap in the PR ring so it never collides with the START arc.
+        if (isPr) {
+            var prY = (h * 0.72).toNumber();
+            PushUpTheme.drawTrophy(dc, cx - 48, prY, 16, PushUpTheme.COLOR_PR);
+            dc.setColor(PushUpTheme.COLOR_PR, Graphics.COLOR_TRANSPARENT);
+            dc.drawText(cx + 12, prY, Graphics.FONT_XTINY, "NEW PR", Graphics.TEXT_JUSTIFY_CENTER | Graphics.TEXT_JUSTIFY_VCENTER);
+            PushUpTheme.drawStartArcOverRing(dc, PushUpTheme.COLOR_LIVE);
+        } else {
+            dc.setColor(PushUpTheme.COLOR_SECONDARY, Graphics.COLOR_TRANSPARENT);
+            dc.drawText(cx, (h * PushUpTheme.Y_HINT).toNumber(), Graphics.FONT_XTINY, "±1 · Back: discard", Graphics.TEXT_JUSTIFY_CENTER);
+            PushUpTheme.drawStartArc(dc, PushUpTheme.COLOR_LIVE);
         }
     }
 

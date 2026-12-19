@@ -3,18 +3,19 @@ import Toybox.Lang;
 import Toybox.WatchUi;
 
 // ---------------------------------------------------------------------------
-// PushUpFinishView - workout finish confirmation screen.
-//
-// Shown when the user presses BACK during rest, asking to save or discard
-// the full multi-set workout session.
+// PushUpFinishView - confirmation screen before saving the multi-set workout.
 // ---------------------------------------------------------------------------
 class PushUpFinishView extends WatchUi.View {
 
-    private var _totalReps as Number;
+    private var _totalReps     as Number;
+    private var _completedSets as Number;
+    private var _durationSec   as Number;
 
-    function initialize(totalReps as Number) {
+    function initialize(totalReps as Number, completedSets as Number, durationSec as Number) {
         View.initialize();
-        _totalReps = totalReps;
+        _totalReps     = totalReps;
+        _completedSets = completedSets;
+        _durationSec   = durationSec;
     }
 
     function onLayout(dc as Graphics.Dc) as Void {
@@ -25,27 +26,29 @@ class PushUpFinishView extends WatchUi.View {
         var w  = dc.getWidth();
         var h  = dc.getHeight();
         var cx = w / 2;
-        var numFont = (h >= 360) ? Graphics.FONT_NUMBER_THAI_HOT : Graphics.FONT_NUMBER_HOT;
+        var numFont = PushUpTheme.getHeroFont(h);
 
-        dc.setColor(Graphics.COLOR_BLACK, Graphics.COLOR_BLACK);
+        // Clear background
+        dc.setColor(PushUpTheme.COLOR_BG, PushUpTheme.COLOR_BG);
         dc.clear();
 
         // 1. Title
-        dc.setColor(Graphics.COLOR_WHITE, Graphics.COLOR_TRANSPARENT);
-        dc.drawText(cx, (h * 0.14).toNumber(), Graphics.FONT_TINY, "WORKOUT DONE?", Graphics.TEXT_JUSTIFY_CENTER);
+        dc.setColor(PushUpTheme.COLOR_PRIMARY, Graphics.COLOR_TRANSPARENT);
+        dc.drawText(cx, (h * PushUpTheme.Y_TITLE).toNumber(), Graphics.FONT_SMALL, "FINISH?", Graphics.TEXT_JUSTIFY_CENTER);
 
-        // 2. Total reps summary
-        dc.setColor(Graphics.COLOR_GREEN, Graphics.COLOR_TRANSPARENT);
-        dc.drawText(cx, (h * 0.24).toNumber(), numFont, _totalReps.toString(), Graphics.TEXT_JUSTIFY_CENTER);
+        // 2. Large Total Reps (white because this is a completed total, not live counting)
+        dc.setColor(PushUpTheme.COLOR_PRIMARY, Graphics.COLOR_TRANSPARENT);
+        dc.drawText(cx, (h * PushUpTheme.Y_HERO).toNumber(), numFont, _totalReps.toString(), Graphics.TEXT_JUSTIFY_CENTER);
 
-        dc.setColor(Graphics.COLOR_LT_GRAY, Graphics.COLOR_TRANSPARENT);
-        dc.drawText(cx, (h * 0.58).toNumber(), Graphics.FONT_XTINY, "Total Reps", Graphics.TEXT_JUSTIFY_CENTER);
+        // 3. Mini-summary (sets · duration)
+        var setsLabel = (_completedSets == 1) ? " set · " : " sets · ";
+        var summary = _completedSets.toString() + setsLabel + PushUpTheme.formatTime(_durationSec);
+        dc.setColor(PushUpTheme.COLOR_SECONDARY, Graphics.COLOR_TRANSPARENT);
+        dc.drawText(cx, (h * 0.58).toNumber(), Graphics.FONT_XTINY, summary, Graphics.TEXT_JUSTIFY_CENTER);
 
-        // 3. Action hints
-        dc.setColor(Graphics.COLOR_GREEN, Graphics.COLOR_TRANSPARENT);
-        dc.drawText(cx, (h * 0.72).toNumber(), Graphics.FONT_XTINY, "START: Save Workout", Graphics.TEXT_JUSTIFY_CENTER);
-
-        dc.setColor(Graphics.COLOR_RED, Graphics.COLOR_TRANSPARENT);
-        dc.drawText(cx, (h * 0.83).toNumber(), Graphics.FONT_XTINY, "BACK: Discard", Graphics.TEXT_JUSTIFY_CENTER);
+        // 4. 2 o'clock START arc (save cue) + single legible hint inside the bezel
+        PushUpTheme.drawStartArc(dc, PushUpTheme.COLOR_LIVE);
+        dc.setColor(PushUpTheme.COLOR_SECONDARY, Graphics.COLOR_TRANSPARENT);
+        dc.drawText(cx, (h * 0.74).toNumber(), Graphics.FONT_XTINY, "Down: rest · Back: discard", Graphics.TEXT_JUSTIFY_CENTER);
     }
 }

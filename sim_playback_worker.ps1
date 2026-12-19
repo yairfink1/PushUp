@@ -5,7 +5,7 @@
 # even when you switch to another Windows Virtual Desktop.
 #
 # Usage:
-#   .\sim_playback_worker.ps1 -FitFile "data\2026-10-31-21-42-15_chinup_4reps_24921944389.fit" -DurationSeconds 14
+#   .\sim_playback_worker.ps1 -FitFile "data\2026-10-18-15-08-27_pushup_15reps_24769590980.fit" -DurationSeconds 30
 
 param(
     [Parameter(Mandatory=$true)]
@@ -52,7 +52,7 @@ public class SimAutomationHelper {
     [DllImport("user32.dll")] public static extern int GetDlgCtrlID(IntPtr hWnd);
     [DllImport("user32.dll", CharSet = CharSet.Auto)] public static extern IntPtr SendMessage(IntPtr hWnd, uint Msg, IntPtr wParam, string lParam);
     [DllImport("user32.dll", CharSet = CharSet.Auto)] public static extern IntPtr SendMessage(IntPtr hWnd, uint Msg, IntPtr wParam, StringBuilder lParam);
-    [DllImport("user32.dll")] public static extern IntPtr SendMessage(IntPtr hWnd, uint Msg, IntPtr wParam, IntPtr lParam);
+    [DllImport("user32.dll", CharSet = CharSet.Auto)] public static extern IntPtr SendMessage(IntPtr hWnd, uint Msg, IntPtr wParam, IntPtr lParam);
     [DllImport("user32.dll")] public static extern bool PostMessage(IntPtr hWnd, uint Msg, IntPtr wParam, IntPtr lParam);
 
     public const uint WM_COMMAND        = 0x0111;
@@ -68,6 +68,7 @@ public class SimAutomationHelper {
     public const uint CB_GETCURSEL      = 0x0147;
     public const uint CB_SETCURSEL      = 0x014E;
     public const int  VK_HOME           = 0x24;
+    public const int  VK_RETURN         = 0x0D;
     public const int  SW_SHOWNOACTIVATE = 4;
     public const uint SWP_NOSIZE        = 0x0001;
     public const uint SWP_NOMOVE        = 0x0002;
@@ -128,22 +129,64 @@ public class SimAutomationHelper {
         return sb.ToString();
     }
 
-    public static void SetOpenDialogPathAndAccept(IntPtr openHwnd, string fitPath) {
-        EnumChildWindows(openHwnd, (hChild, l2) => {
+    public static bool SetOpenDialogPathAndAccept(IntPtr openHwnd, string fitPath) {
+        IntPtr targetEdit = IntPtr.Zero;
+
+        // 1. Look for ComboBoxEx32 / ComboBox / Edit with ID 1148 (standard file name box)
+        EnumChildWindows(openHwnd, (hChild, lp) => {
             int id = GetDlgCtrlID(hChild);
             if (id == 1148) {
                 StringBuilder ccls = new StringBuilder(256);
                 GetClassName(hChild, ccls, 256);
                 string cls = ccls.ToString();
-                if (cls == "Edit" || cls == "ComboBoxEx32") {
-                    SendMessage(hChild, WM_SETTEXT, IntPtr.Zero, fitPath);
+                if (cls.Equals("Edit", StringComparison.OrdinalIgnoreCase)) {
+                    targetEdit = hChild;
+                    return false;
                 }
+                // Traverse into inner Edit control
+                EnumChildWindows(hChild, (hInner, lp2) => {
+                    StringBuilder icls = new StringBuilder(256);
+                    GetClassName(hInner, icls, 256);
+                    if (icls.ToString().Equals("Edit", StringComparison.OrdinalIgnoreCase)) {
+                        targetEdit = hInner;
+                        return false;
+                    }
+                    return true;
+                }, IntPtr.Zero);
+                if (targetEdit != IntPtr.Zero) return false;
             }
             return true;
         }, IntPtr.Zero);
-        System.Threading.Thread.Sleep(150);
+
+        // 2. Fallback: find first Edit control
+        if (targetEdit == IntPtr.Zero) {
+            EnumChildWindows(openHwnd, (hChild, lp) => {
+                StringBuilder ccls = new StringBuilder(256);
+                GetClassName(hChild, ccls, 256);
+                if (ccls.ToString().Equals("Edit", StringComparison.OrdinalIgnoreCase)) {
+                    targetEdit = hChild;
+                    return false;
+                }
+                return true;
+            }, IntPtr.Zero);
+        }
+
+        if (targetEdit != IntPtr.Zero) {
+            SendMessage(targetEdit, WM_SETTEXT, IntPtr.Zero, fitPath);
+            System.Threading.Thread.Sleep(100);
+
+            PostMessage(targetEdit, WM_KEYDOWN, (IntPtr)VK_RETURN, IntPtr.Zero);
+            PostMessage(targetEdit, WM_KEYUP,   (IntPtr)VK_RETURN, IntPtr.Zero);
+            System.Threading.Thread.Sleep(150);
+        }
+
         IntPtr hOpenBtn = GetDlgItem(openHwnd, 1);
+        if (hOpenBtn != IntPtr.Zero) {
+            PostMessage(hOpenBtn, BM_CLICK, IntPtr.Zero, IntPtr.Zero);
+        }
         PostMessage(openHwnd, WM_COMMAND, (IntPtr)1, hOpenBtn);
+
+        return targetEdit != IntPtr.Zero;
     }
 
     public static IntPtr FindSimulatorWindow(uint targetPid) {
@@ -321,7 +364,6 @@ $hCombo = [SimAutomationHelper]::GetDlgItem($actHwnd, 0)
 $hLoadBtn = [SimAutomationHelper]::GetDlgItem($actHwnd, 1)
 
 if ($hCombo -ne [IntPtr]::Zero) {
-    # Send WM_KEYDOWN / WM_KEYUP VK_HOME directly to ComboBox in background
     [SimAutomationHelper]::SendMessage($hCombo, [SimAutomationHelper]::WM_KEYDOWN, [IntPtr][SimAutomationHelper]::VK_HOME, [IntPtr]::Zero) | Out-Null
     [SimAutomationHelper]::SendMessage($hCombo, [SimAutomationHelper]::WM_KEYUP,   [IntPtr][SimAutomationHelper]::VK_HOME, [IntPtr]::Zero) | Out-Null
     Start-Sleep -Milliseconds 400
@@ -339,11 +381,25 @@ for ($i = 0; $i -lt 20; $i++) {
 }
 
 if ($openHwnd -ne [IntPtr]::Zero) {
-    # Keep Open dialog behind all windows without activating
     [SimAutomationHelper]::SetWindowPos($openHwnd, [SimAutomationHelper]::HWND_BOTTOM, 780, 420, 580, 380, [SimAutomationHelper]::SWP_NOACTIVATE) | Out-Null
     Start-Sleep -Milliseconds 250
-    [SimAutomationHelper]::SetOpenDialogPathAndAccept($openHwnd, $fullFitPath)
-    Start-Sleep -Seconds 1
+
+    $accepted = $false
+    for ($attempt = 1; $attempt -le 5; $attempt++) {
+        [SimAutomationHelper]::SetOpenDialogPathAndAccept($openHwnd, $fullFitPath) | Out-Null
+        Start-Sleep -Milliseconds 350
+        if (-not [SimAutomationHelper]::IsWindowVisible($openHwnd)) {
+            $accepted = $true
+            break
+        }
+    }
+
+    if (-not $accepted) {
+        Write-Warning "Open dialog did not close automatically; closing dialog."
+        [SimAutomationHelper]::PostMessage($openHwnd, [SimAutomationHelper]::WM_CLOSE, [IntPtr]::Zero, [IntPtr]::Zero) | Out-Null
+    }
+
+    Start-Sleep -Milliseconds 400
     $hFileEdit = [SimAutomationHelper]::FindChildByClassAndText($actHwnd, "Edit", $null)
     Write-Host "FIT file loaded in background: '$([SimAutomationHelper]::GetControlText($hFileEdit))'" -ForegroundColor Green
 } else {

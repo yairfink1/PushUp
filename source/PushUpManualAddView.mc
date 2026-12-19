@@ -11,10 +11,12 @@ import Toybox.WatchUi;
 // ---------------------------------------------------------------------------
 class PushUpManualAddView extends WatchUi.View {
 
-    private var _repCount as Number = 10;
+    private var _repCount  as Number = 10;
+    private var _todayReps as Number = 0;
 
     function initialize() {
         View.initialize();
+        _todayReps = PushUpStorage.getTodayReps();
     }
 
     function onLayout(dc as Graphics.Dc) as Void {
@@ -25,28 +27,25 @@ class PushUpManualAddView extends WatchUi.View {
         var w  = dc.getWidth();
         var h  = dc.getHeight();
         var cx = w / 2;
-        var numFont = (h >= 360) ? Graphics.FONT_NUMBER_THAI_HOT : Graphics.FONT_NUMBER_HOT;
+        var numFont = PushUpTheme.getHeroFont(h);
 
-        dc.setColor(Graphics.COLOR_BLACK, Graphics.COLOR_BLACK);
+        dc.setColor(PushUpTheme.COLOR_BG, PushUpTheme.COLOR_BG);
         dc.clear();
 
-        dc.setColor(Graphics.COLOR_WHITE, Graphics.COLOR_TRANSPARENT);
-        dc.drawText(cx, (h * 0.12).toNumber(), Graphics.FONT_SMALL, "ADD REPS", Graphics.TEXT_JUSTIFY_CENTER);
+        dc.setColor(PushUpTheme.COLOR_PRIMARY, Graphics.COLOR_TRANSPARENT);
+        dc.drawText(cx, (h * PushUpTheme.Y_TITLE).toNumber(), Graphics.FONT_SMALL, "ADD REPS", Graphics.TEXT_JUSTIFY_CENTER);
 
-        dc.setColor(Graphics.COLOR_ORANGE, Graphics.COLOR_TRANSPARENT);
-        dc.drawText(cx, (h * 0.24).toNumber(), numFont, _repCount.toString(), Graphics.TEXT_JUSTIFY_CENTER);
+        dc.setColor(PushUpTheme.COLOR_PRIMARY, Graphics.COLOR_TRANSPARENT);
+        dc.drawText(cx, (h * PushUpTheme.Y_HERO).toNumber(), numFont, _repCount.toString(), Graphics.TEXT_JUSTIFY_CENTER);
 
-        dc.setColor(Graphics.COLOR_LT_GRAY, Graphics.COLOR_TRANSPARENT);
-        dc.drawText(cx, (h * 0.56).toNumber(), Graphics.FONT_XTINY, "UP / DOWN: +/- 1", Graphics.TEXT_JUSTIFY_CENTER);
+        dc.setColor(PushUpTheme.COLOR_SECONDARY, Graphics.COLOR_TRANSPARENT);
+        dc.drawText(cx, (h * PushUpTheme.Y_SUB_HERO).toNumber(), Graphics.FONT_XTINY, (_repCount == 1) ? "rep" : "reps", Graphics.TEXT_JUSTIFY_CENTER);
 
-        dc.setColor(Graphics.COLOR_BLUE, Graphics.COLOR_TRANSPARENT);
-        dc.drawText(cx, (h * 0.64).toNumber(), Graphics.FONT_XTINY, "Hold UP: +5", Graphics.TEXT_JUSTIFY_CENTER);
+        dc.drawText(cx, (h * PushUpTheme.Y_STAT_1).toNumber(), Graphics.FONT_XTINY, "New total " + (_todayReps + _repCount), Graphics.TEXT_JUSTIFY_CENTER);
 
-        dc.setColor(Graphics.COLOR_WHITE, Graphics.COLOR_TRANSPARENT);
-        dc.drawText(cx, (h * 0.72).toNumber(), Graphics.FONT_XTINY, "START: Add Reps", Graphics.TEXT_JUSTIFY_CENTER);
+        dc.drawText(cx, (h * PushUpTheme.Y_HINT).toNumber(), Graphics.FONT_XTINY, "±1 · Hold Up: +5", Graphics.TEXT_JUSTIFY_CENTER);
 
-        dc.setColor(Graphics.COLOR_LT_GRAY, Graphics.COLOR_TRANSPARENT);
-        dc.drawText(cx, (h * 0.80).toNumber(), Graphics.FONT_XTINY, "BACK: Cancel", Graphics.TEXT_JUSTIFY_CENTER);
+        PushUpTheme.drawStartArc(dc, PushUpTheme.COLOR_LIVE);
     }
 
     public function increment() as Void {

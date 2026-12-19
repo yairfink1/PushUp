@@ -1,3 +1,4 @@
+import Toybox.Attention;
 import Toybox.Lang;
 import Toybox.System;
 import Toybox.Timer;
@@ -16,11 +17,13 @@ class PushUpRestDelegate extends WatchUi.BehaviorDelegate {
     private var _multiDelegate  as PushUpMultiSetController;
     private var _timer          as Timer.Timer?;
     private var _restSeconds    as Number = 0;
+    private var _targetSec      as Number = 0;
 
     function initialize(view as PushUpRestView, multiDelegate as PushUpMultiSetController) {
         BehaviorDelegate.initialize();
         _view          = view;
         _multiDelegate = multiDelegate;
+        _targetSec     = PushUpStorage.getRestTargetSec();
 
         _timer = new Timer.Timer();
         _timer.start(method(:onTimerTick), 1000, true);
@@ -29,6 +32,15 @@ class PushUpRestDelegate extends WatchUi.BehaviorDelegate {
     public function onTimerTick() as Void {
         _restSeconds++;
         _view.setRestSeconds(_restSeconds);
+        if (_targetSec > 0 && _restSeconds == _targetSec) {
+            try {
+                if (Attention has :vibrate) {
+                    Attention.vibrate([new Attention.VibeProfile(60, 200)] as Array<Attention.VibeProfile>);
+                }
+            } catch (e) {
+                System.println("Rest haptic error: " + e.getErrorMessage());
+            }
+        }
         WatchUi.requestUpdate();
     }
 
@@ -54,8 +66,12 @@ class PushUpRestDelegate extends WatchUi.BehaviorDelegate {
     // BACK - Prompt to finish workout.
     function onBack() as Boolean {
         _stopTimer();
-        // Show confirmation view to save or discard the workout.
-        var finishView = new PushUpFinishView(_multiDelegate.getTotalReps());
+        // Show confirmation view to save, resume rest, or discard the workout.
+        var finishView = new PushUpFinishView(
+            _multiDelegate.getTotalReps(),
+            _multiDelegate.getCompletedSets(),
+            _multiDelegate.getWorkoutDurationSec()
+        );
         var finishDelegate = new PushUpFinishDelegate(_multiDelegate, self);
         WatchUi.pushView(finishView, finishDelegate, WatchUi.SLIDE_UP);
         return true;

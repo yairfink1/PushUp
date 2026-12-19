@@ -31,4 +31,12 @@ class PushUpMultiSetController extends WatchUi.BehaviorDelegate {
     public function getTotalReps() as Number {
         return 0;
     }
+
+    public function getCompletedSets() as Number {
+        return 0;
+    }
+
+    public function getWorkoutDurationSec() as Number {
+        return 0;
+    }
 }

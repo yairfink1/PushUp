@@ -29,8 +29,13 @@ module PushUpStorage {
     const KEY_PR_DAY_CELEB_DATE  as String = "pushup_pr_day_celeb_date";
     const KEY_PR_WEEK_CELEB_DATE as String = "pushup_pr_week_celeb_date";
 
-    // Application Settings (Properties)
+    // Last completed Multi-Set workout summary.
+    const KEY_LAST_WO_SETS       as String = "pushup_last_wo_sets";
+    const KEY_LAST_WO_REPS       as String = "pushup_last_wo_reps";
+
+    // Application Settings (Properties & Storage).
     const KEY_SAVE_TO_CONNECT    as String = "saveToConnect";
+    const KEY_REST_TARGET_SEC    as String = "pushup_rest_target_sec";
 
     const DAY_LETTERS as Array<String> = ["S", "M", "T", "W", "T", "F", "S"];
 
@@ -285,7 +290,7 @@ module PushUpStorage {
             result[:type]  = :set;
             result[:value] = repsToAdd;
             result[:title] = "BEST SET!";
-            result[:sub]   = repsToAdd.toString() + " REPS";
+            result[:sub]   = formatPrDelta(repsToAdd, oldSetPr);
             System.println("PushUpStorage: NEW SET PR! " + repsToAdd + " reps (previous: " + oldSetPr + ")");
         } else if (isDayPr && oldDayPr > 0 && canCelebDay) {
             Storage.setValue(KEY_PR_DAY_CELEB_DATE, todayKey);
@@ -293,7 +298,7 @@ module PushUpStorage {
             result[:type]  = :day;
             result[:value] = todayReps;
             result[:title] = "BEST DAY!";
-            result[:sub]   = todayReps.toString() + " REPS TODAY";
+            result[:sub]   = formatPrDelta(todayReps, oldDayPr);
             System.println("PushUpStorage: NEW DAY PR! " + todayReps + " reps (previous: " + oldDayPr + ")");
         } else if (isWeekPr && oldWeekPr > 0 && canCelebWeek) {
             Storage.setValue(KEY_PR_WEEK_CELEB_DATE, weekKey);
@@ -301,7 +306,7 @@ module PushUpStorage {
             result[:type]  = :week;
             result[:value] = weekReps;
             result[:title] = "BEST WEEK!";
-            result[:sub]   = weekReps.toString() + " REPS THIS WEEK";
+            result[:sub]   = formatPrDelta(weekReps, oldWeekPr);
             System.println("PushUpStorage: NEW WEEK PR! " + weekReps + " reps (previous: " + oldWeekPr + ")");
         }
 
@@ -354,7 +359,7 @@ module PushUpStorage {
                 result[:type]  = :day;
                 result[:value] = todayReps;
                 result[:title] = "BEST DAY!";
-                result[:sub]   = todayReps.toString() + " REPS TODAY";
+                result[:sub]   = formatPrDelta(todayReps, oldDayPr);
                 System.println("PushUpStorage: NEW DAY PR! " + todayReps + " reps (was " + oldDayPr + ")");
                 return result;
             }
@@ -368,13 +373,61 @@ module PushUpStorage {
                 result[:type]  = :week;
                 result[:value] = weekReps;
                 result[:title] = "BEST WEEK!";
-                result[:sub]   = weekReps.toString() + " REPS THIS WEEK";
+                result[:sub]   = formatPrDelta(weekReps, oldWeekPr);
                 System.println("PushUpStorage: NEW WEEK PR! " + weekReps + " reps (was " + oldWeekPr + ")");
                 return result;
             }
         }
 
         return result;
+    }
+
+    // Returns the sum of reps across the rolling 7-day window.
+    function getRolling7DayTotal() as Number {
+        var arr = _getHistoryArray();
+        var total = 0;
+        for (var i = 0; i < arr.size(); i++) {
+            total += arr[i];
+        }
+        return total;
+    }
+
+    // Persists the last completed Multi-Set workout summary for the idle screen.
+    function setLastWorkout(sets as Number, reps as Number) as Void {
+        Storage.setValue(KEY_LAST_WO_SETS, sets);
+        Storage.setValue(KEY_LAST_WO_REPS, reps);
+    }
+
+    function getLastWorkoutSets() as Number {
+        var v = Storage.getValue(KEY_LAST_WO_SETS);
+        return (v instanceof Number) ? (v as Number) : 0;
+    }
+
+    function getLastWorkoutReps() as Number {
+        var v = Storage.getValue(KEY_LAST_WO_REPS);
+        return (v instanceof Number) ? (v as Number) : 0;
+    }
+
+    // Returns configured rest target in seconds (0 = Off / pure stopwatch default).
+    function getRestTargetSec() as Number {
+        var v = Storage.getValue(KEY_REST_TARGET_SEC);
+        if (v instanceof Number && (v as Number) > 0) {
+            return v as Number;
+        }
+        return 0;
+    }
+
+    // Persists configured rest target in seconds (0 disables the target).
+    function setRestTargetSec(sec as Number) as Void {
+        Storage.setValue(KEY_REST_TARGET_SEC, (sec > 0) ? sec : 0);
+    }
+
+    // Formats the delta over the previous record for the celebration screen.
+    function formatPrDelta(newVal as Number, oldVal as Number) as String {
+        if (oldVal > 0) {
+            return "+" + (newVal - oldVal) + " vs " + oldVal;
+        }
+        return "";
     }
 
     // Computes unique integer representation of current day: YYYYMMDD.

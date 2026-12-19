@@ -2,7 +2,7 @@ import Toybox.Lang;
 import Toybox.WatchUi;
 
 // ---------------------------------------------------------------------------
-// PushUpCelebrationDelegate - dismisses the celebration view on any key press.
+// PushUpCelebrationDelegate - handles early dismissal of celebration view.
 // ---------------------------------------------------------------------------
 class PushUpCelebrationDelegate extends WatchUi.BehaviorDelegate {
 
@@ -14,22 +14,32 @@ class PushUpCelebrationDelegate extends WatchUi.BehaviorDelegate {
     }
 
     function onKey(keyEvent as WatchUi.KeyEvent) as Boolean {
-        WatchUi.popView(WatchUi.SLIDE_DOWN);
+        _view.onAutoDismiss();
         return true;
     }
 
     function onTap(clickEvent as WatchUi.ClickEvent) as Boolean {
-        WatchUi.popView(WatchUi.SLIDE_DOWN);
+        _view.onAutoDismiss();
         return true;
     }
 
     function onSelect() as Boolean {
-        WatchUi.popView(WatchUi.SLIDE_DOWN);
+        _view.onAutoDismiss();
         return true;
     }
 
     function onBack() as Boolean {
-        WatchUi.popView(WatchUi.SLIDE_DOWN);
+        _view.onAutoDismiss();
+        return true;
+    }
+
+    function onPreviousPage() as Boolean {
+        _view.onAutoDismiss();
+        return true;
+    }
+
+    function onNextPage() as Boolean {
+        _view.onAutoDismiss();
         return true;
     }
 }

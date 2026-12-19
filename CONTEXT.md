@@ -9,29 +9,29 @@ The app automatically counts push-up repetitions live during a set at 100 Hz, pr
 ## 2. Architecture & UI State
 
 ### Views & Navigation
+- **Shared Theme (`PushUpTheme.mc`, `(:glance)`)**: Single source of truth for the semantic AMOLED palette (`COLOR_LIVE`, `COLOR_MULTI`, `COLOR_REST`, `COLOR_PR` true gold for PRs only, `COLOR_REC_DOT`, neutral history bars), vertical rhythm ratios (`Y_TITLE`–`Y_HINT`), `formatTime` (`M:SS`), and procedural vector primitives (`drawStartArc`, `drawStartArcOverRing`, `drawBezelRing`, `drawTrophy`, `drawRecordingDot`, `drawDownChevron`, `drawSetDotsIcon`).
+
 1. **Glance View (`PushUpGlanceView`):**
-   - Shows app icon (`glance_icon` 30x30 / `launcher_icon` 54x54).
-   - Title: "Push Ups".
-   - Subtitles: "X reps today" (Green) and "Y reps this week" (Light Gray).
-   - Storage managed in `PushUpStorage.mc` with automatic rollover (Sunday = start of week).
+   - Shows app title `"Push-Ups"`, `"X reps today"` (`COLOR_LIVE`), a 4px green progress bar scaled to `max(PR Day, 50)`, and rolling 7-day total (`"Y reps · 7 days"`, matching Page 2).
+   - Storage managed in `PushUpStorage.mc` with automatic rollover, rolling 7-day total (`getRolling7DayTotal`), last Multi-Set workout summary (`setLastWorkout`), custom rest target (`getRestTargetSec` / `setRestTargetSec`), and PR delta formatter (`formatPrDelta`).
 2. **Main / Quick Set View (Page 0 of `PushUpContainerView`):**
-   - Page 0 of 3. Designed for quick standalone sets.
-   - Smooth Drag Scrolling & Snapping: 3-page continuous vertical carousel with zero-allocation rendering, local stats caching (`refreshCachedStats`), lightweight drag interaction updates (`markInteraction`), and snappy spring physics (`12ms` tick, `55%` ease-out, `12px` velocity floor).
-   - `START`: Starts live sensor recording session.
+   - Page 0 of 3. Smooth drag scrolling & snapping with local stats caching (`refreshCachedStats`), lightweight drag interaction updates (`markInteraction`), and 9 o'clock 3-dot auto-hiding `PageIndicator`.
+   - **Idle**: Today's total as the hero (`today` caption), gold `PR Set`, green 2 o'clock START arc, and 6 o'clock chevron.
+   - **Recording (`START`)**: Pulsing red recording dot next to `"QUICK SET"`, green hero rep count, `M:SS` elapsed timer, and clean status (`"Push-Ups"`, `"Settling…"`, `"Set locked"`, no debug sample counter).
    - `STOP`: Opens edit/confirm screen (`PushUpEditView`).
-   - Page Indicator: Native-style 3-dot indicator on the **LEFT edge (9 o'clock)** with 3-second auto-hide.
 3. **Multi-Set Workout View (Page 1 of `PushUpContainerView`):**
-   - Page 1 of 3 (accessible via `DOWN` / scroll).
-   - Maintains a single continuous session with multiple sets (laps) and rest timers (`PushUpRestView` / `PushUpFinishView`).
+   - **Idle**: `"MULTI-SET"` (`COLOR_MULTI`), 3-dot fading orange icon (`drawSetDotsIcon`), last workout summary (`"Last workout"` / `"N sets · M"`) or `"Set 1"`, `"X today"`, green START arc, and 6 o'clock chevron.
+   - **Recording**: `"SET N"` with pulsing red dot, green hero reps, `M:SS` timer, and status (`"Settling…"` / `"Set locked"` / `"Total X"`).
 4. **7-Day History View (Page 2 of `PushUpContainerView`):**
-   - Bar chart of rolling 7-day push-up history.
+   - `"7 DAYS"` title, `weekTotal reps · avg/day` subtitle, clean rounded gridline scale (`>= 50`, multiples of 10/20), neutral bar palette (gray prior days, white today, gold PR day), white day letter for today only, and `"PR Set X · Day Y"` summary.
 5. **Edit / Confirm Dialog (`PushUpEditView` / `PushUpEditDelegate`):**
-   - Bezel-safe circular layout: Dynamic title (`"PUSH UP DONE"` in Quick Set, `"SET X DONE"` in Multi-Set) and stacked action hints (`FONT_XTINY`, capped at $\le 0.85 \cdot h$) so text is never clipped by the round watch bezel.
-   - `UP` / `DOWN`: Adjust rep count (`"UP / DOWN to adjust"`).
-   - `START`: Confirm reps and save workout session (`"START: Save"` or `"START: Save & Rest"`).
-   - `BACK`: Discard session (`"BACK: Discard"`).
-6. **Finish Workout Dialog (`PushUpFinishView` / `PushUpFinishDelegate`):**
-   - Bezel-safe header `"WORKOUT DONE?"` (`FONT_TINY` at `0.14 * h`), total reps summary, and stacked action rows (`"START: Save Workout"`, `"BACK: Discard"`).
+   - `"SET DONE"` / `"SET N DONE"`, white editable hero count (turns gold with full gold bezel ring, black 2 o'clock START arc cutout, and vector trophy + `"NEW PR"` when beating PR Set), `"reps"` unit, green START arc, and concise `"±1 · Back: discard"` hint.
+6. **Rest, Finish & Celebration Views (`PushUpRestView`, `PushUpFinishView`, `PushUpCelebrationView`):**
+   - **Rest**: Configurable `Rest Target` (defaults to `Off`: 60s cyan stopwatch bezel ring). When a custom target is set in Settings (`PushUpRestTargetView`, `±5s` / `+30s`), fills toward that target, buzzes once on arrival, and switches to green `"READY"`, with a 2 o'clock black gap cutout (`drawStartArcOverRing`) for the START arc.
+   - **Finish**: `"FINISH?"`, white total reps hero, `"N sets · M:SS"` mini-summary, green START arc (`START` saves), and `"Down: rest · Back: discard"` (`DOWN` resumes rest timer, `BACK` discards the workout).
+   - **Celebration**: Full gold bezel ring, 44px vector trophy, PR category, gold hero count, `"reps"` unit, and delta vs. previous PR (`"+N vs old"`), auto-dismissing after 3.5 s or on any key/tap.
+7. **Settings & Manual Entry (`PushUpSettingsMenu`, `PushUpRestTargetView`, `PushUpManualAddView`):**
+   - Native `Menu2` with `"Save to Connect"` toggle (default off), `"Rest Target"` (`Off (stopwatch)` or `0:05`–`10:00`), and `"Add Reps Manually"` (`"Log a set by hand"`, live `"New total N"` preview, `"±1 · Hold Up: +5"`, and START arc).
 
 ---
 
@@ -132,9 +132,11 @@ Unlike pull-ups (where gravity pulls along the forearm axis overhead $X \approx 
 
 ## 6. Development & Build Commands
 
-### Interactive Simulator Launchers
+### Interactive Simulator Launchers & Automated Parity Runners
 - **Beta Launcher**: [`launch_simulator_beta.ps1`](file:///c:/Users/TLP-001/Documents/Garmin/PushUp/launch_simulator_beta.ps1) builds `bin/PushUp-Beta.prg` and launches the Connect IQ Simulator via `scratch/launch_sim.ps1`.
 - **Production Launcher**: [`launch_simulator.ps1`](file:///c:/Users/TLP-001/Documents/Garmin/PushUp/launch_simulator.ps1) builds `bin/PushUp.prg` and loads it into the simulator.
+- **Single-Set Beta Parity Runner**: [`run_sim_playback_beta.ps1`](file:///c:/Users/TLP-001/Documents/Garmin/PushUp/run_sim_playback_beta.ps1) builds `bin/PushUp-Beta.prg`, streams a `.fit` file via [`sim_playback_worker.ps1`](file:///c:/Users/TLP-001/Documents/Garmin/PushUp/sim_playback_worker.ps1), captures `mid_workout_reps.png` & `final_set_complete.png`, and verifies 1:1 parity against `detect_pushups.py`.
+- **Full Train-Set Beta Parity Suite**: [`test_all_beta.ps1`](file:///c:/Users/TLP-001/Documents/Garmin/PushUp/test_all_beta.ps1) runs `run_sim_playback_beta.ps1` across all `TRAIN` sets (per `split.json`), saving final screenshots to `sim_images\final_set_completer_<x>.png` and a CSV report to `sim_images\test_all_beta_summary.csv`.
 
 ### Storage Key Isolation
 All storage keys use `pushup_` prefix (e.g., `pushup_date_key`, `pushup_pr_set`) to avoid collision with PullUp app storage keys.
@@ -142,7 +144,7 @@ All storage keys use `pushup_` prefix (e.g., `pushup_date_key`, `pushup_pr_set`)
 ### App IDs & Dual-Release Architecture
 To allow testing new features live without resetting your workout history:
 - **Production App ID (`90999ee4-98c8-4aa6-98b8-ff9980608e0b`)**: Used for the public release on `main`.
-- **Beta App ID (`f4383b90-6800-4603-9dbe-0afa7b5b91df`)**: Used for live device testing on `beta`. Displays a distinct "BETA" badge on launcher icon and titles the app `"Push Ups (Beta)"`.
+- **Beta App ID (`f4383b90-6800-4603-9dbe-0afa7b5b91df`)**: Used for live device testing on `beta`. Displays a distinct "BETA" badge on launcher icon and titles the app `"Push-Ups (Beta)"`.
 - Both apps can be installed side-by-side on your watch simultaneously with zero storage collision!
 
 ### Build Commands

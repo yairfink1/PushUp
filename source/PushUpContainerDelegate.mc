@@ -40,6 +40,8 @@ class PushUpContainerDelegate extends PushUpMultiSetController {
     // --- Page 1 (Multi-Set) Workout Engine ---
     private var _multiDetector       as PushUpDetector;
     private var _multiCurrentSet     as Number = 1;
+    private var _multiCompletedSets  as Number = 0;
+    private var _multiWorkoutStartMs as Number = 0;
     private var _multiTotalReps      as Number = 0;
     private var _multiIsRecording    as Boolean = false;
     private var _multiHapticPending  as Boolean = false;
@@ -301,7 +303,7 @@ class PushUpContainerDelegate extends PushUpMultiSetController {
         _quickUiTimer = new Timer.Timer();
         _quickUiTimer.start(method(:onQuickUiTimer), 1000, true);
 
-        _view.setQuickStatus("RECORDING...");
+        _view.setQuickStatus("Push-Ups");
         _view.setQuickRecording(true);
         _updateQuickUi();
         System.println("PushUpContainer: Quick Set recording started (saveToConnect=" + saveToConnect + ")");
@@ -354,26 +356,24 @@ class PushUpContainerDelegate extends PushUpMultiSetController {
         if (_quickLapRepsField != null) { _quickLapRepsField.setData(reps); }
         if (_quickTotalRepsField != null) { _quickTotalRepsField.setData(reps); }
 
-        var m = _quickSeconds / 60;
-        var s = _quickSeconds % 60;
-        var timeStr = m.format("%02d") + ":" + s.format("%02d");
+        var timeStr = PushUpTheme.formatTime(_quickSeconds);
 
         if (_quickDetector.isSetLocked()) {
-            _view.setQuickStatus("SET LOCKED");
+            _view.setQuickStatus("Set locked");
         } else if (_quickDetector.getState() == STATE_MOUNT_SETTLING) {
-            _view.setQuickStatus("SETTLING...");
+            _view.setQuickStatus("Settling…");
         } else {
-            _view.setQuickStatus("RECORDING...");
+            _view.setQuickStatus("Push-Ups");
         }
 
         _view.setQuickRepCount(reps);
         _view.setQuickElapsedTime(timeStr);
-        _view.setQuickSampleCount(_quickDetector.getSampleCount());
+        _view.setQuickPulse((_quickSeconds % 2) == 0);
         WatchUi.requestUpdate();
     }
 
     public function onQuickSensorData(sensorData as Sensor.SensorData) as Void {
-        if (!_quickIsRecording) { return; }
+        if (!_quickIsRecording || _quickDetector.isSetLocked()) { return; }
 
         try {
             var accelData = sensorData.accelerometerData;
@@ -390,8 +390,11 @@ class PushUpContainerDelegate extends PushUpMultiSetController {
 
             var repChanged = false;
             for (var i = 0; i < n; i++) {
-                if (xs[i] != null && ys[i] != null && zs[i] != null) {
-                    var res = _quickDetector.processSample(xs[i].toNumber(), ys[i].toNumber(), zs[i].toNumber());
+                var xv = xs[i];
+                var yv = ys[i];
+                var zv = zs[i];
+                if (xv != null && yv != null && zv != null) {
+                    var res = _quickDetector.processSample(xv.toNumber(), yv.toNumber(), zv.toNumber());
                     if (res == 1) {
                         _quickHapticPending = true;
                         repChanged = true;
@@ -406,7 +409,8 @@ class PushUpContainerDelegate extends PushUpMultiSetController {
                 _triggerHaptic();
             }
 
-            if (repChanged || _quickDetector.isSetLocked()) {
+            var justLocked = _quickDetector.isSetLocked();
+            if (repChanged || justLocked) {
                 _updateQuickUi();
             }
         } catch (e) {
@@ -418,6 +422,9 @@ class PushUpContainerDelegate extends PushUpMultiSetController {
     // MULTI-SET ENGINE (PAGE 1)
     // =========================================================================
     private function _startMultiSet() as Void {
+        if (_multiCurrentSet == 1 && _multiCompletedSets == 0) {
+            _multiWorkoutStartMs = System.getTimer();
+        }
         if (_multiSession == null && _multiCurrentSet == 1 && PushUpStorage.getSaveToConnect()) {
             _multiSensorLogger = new SensorLogging.SensorLogger({ :accelerometer => { :enabled => true } });
             _multiSession = ActivityRecording.createSession({
@@ -431,6 +438,9 @@ class PushUpContainerDelegate extends PushUpMultiSetController {
                 { :mesgType => FitContributor.MESG_TYPE_SESSION, :units => "reps" });
             _multiLapRepsField   = _multiSession.createField("Set Reps", 1, FitContributor.DATA_TYPE_UINT16,
                 { :mesgType => FitContributor.MESG_TYPE_LAP, :units => "reps" });
+
+            _multiTotalRepsField.setData(0);
+            _multiLapRepsField.setData(0);
 
             _multiSession.start();
         }
@@ -474,18 +484,24 @@ class PushUpContainerDelegate extends PushUpMultiSetController {
     }
 
     public function onSetConfirmed(confirmedReps as Number) as Void {
+        _multiTotalReps += confirmedReps;
+
         if (_multiSession != null && _multiSession.isRecording()) {
             if (_multiLapRepsField != null) {
                 _multiLapRepsField.setData(confirmedReps);
             }
+            if (_multiTotalRepsField != null) {
+                _multiTotalRepsField.setData(_multiTotalReps);
+            }
             _multiSession.addLap();
         }
 
-        _multiTotalReps += confirmedReps;
+        var oldSetPr = PushUpStorage.getPrSet();
         var setPrBeaten = PushUpStorage.checkSetPr(confirmedReps);
         PushUpStorage.addReps(confirmedReps);
         _view.refreshCachedStats();
 
+        _multiCompletedSets++;
         _multiCurrentSet++;
 
         var restView     = new PushUpRestView(confirmedReps, _multiTotalReps, _multiCurrentSet);
@@ -496,7 +512,7 @@ class PushUpContainerDelegate extends PushUpMultiSetController {
             var celebView = new PushUpCelebrationView(
                 "BEST SET!",
                 confirmedReps,
-                confirmedReps.toString() + " REPS"
+                PushUpStorage.formatPrDelta(confirmedReps, oldSetPr)
             );
             var celebDelegate = new PushUpCelebrationDelegate(celebView);
             WatchUi.pushView(celebView, celebDelegate, WatchUi.SLIDE_UP);
@@ -542,11 +558,17 @@ class PushUpContainerDelegate extends PushUpMultiSetController {
             _multiLapRepsField   = null;
         }
 
+        if (_multiTotalReps > 0) {
+            PushUpStorage.setLastWorkout(_multiCompletedSets, _multiTotalReps);
+        }
+
         var prResult = PushUpStorage.checkDayOrWeekPr();
         _view.refreshCachedStats();
 
-        _multiCurrentSet = 1;
-        _multiTotalReps  = 0;
+        _multiCurrentSet     = 1;
+        _multiCompletedSets  = 0;
+        _multiWorkoutStartMs = 0;
+        _multiTotalReps      = 0;
         _view.setMultiRecording(false);
         _view.setMultiSetNum(1);
         _view.setMultiSetReps(0);
@@ -573,8 +595,10 @@ class PushUpContainerDelegate extends PushUpMultiSetController {
             _multiLapRepsField   = null;
         }
 
-        _multiCurrentSet = 1;
-        _multiTotalReps  = 0;
+        _multiCurrentSet     = 1;
+        _multiCompletedSets  = 0;
+        _multiWorkoutStartMs = 0;
+        _multiTotalReps      = 0;
         _view.setMultiRecording(false);
         _view.setMultiSetNum(1);
         _view.setMultiSetReps(0);
@@ -586,6 +610,14 @@ class PushUpContainerDelegate extends PushUpMultiSetController {
         return _multiTotalReps;
     }
 
+    public function getCompletedSets() as Number {
+        return _multiCompletedSets;
+    }
+
+    public function getWorkoutDurationSec() as Number {
+        return (_multiWorkoutStartMs > 0) ? ((System.getTimer() - _multiWorkoutStartMs) / 1000) : 0;
+    }
+
     public function onMultiUiTimer() as Void {
         if (!_multiIsRecording) { return; }
         _multiSeconds++;
@@ -593,17 +625,13 @@ class PushUpContainerDelegate extends PushUpMultiSetController {
     }
 
     private function _updateMultiRecordingView() as Void {
-        var m = _multiSeconds / 60;
-        var s = _multiSeconds % 60;
-        var timeStr = m.format("%02d") + ":" + s.format("%02d");
+        var timeStr = PushUpTheme.formatTime(_multiSeconds);
 
         var statusInfo = "";
         if (_multiDetector.isSetLocked()) {
-            statusInfo = "SET LOCKED";
+            statusInfo = "Set locked";
         } else if (_multiDetector.getState() == STATE_MOUNT_SETTLING) {
-            statusInfo = "SETTLING...";
-        } else {
-            statusInfo = "Samples: " + _multiDetector.getSampleCount();
+            statusInfo = "Settling…";
         }
 
         _view.setMultiRecording(true);
@@ -612,11 +640,12 @@ class PushUpContainerDelegate extends PushUpMultiSetController {
         _view.setMultiTotalReps(_multiTotalReps);
         _view.setMultiElapsedTime(timeStr);
         _view.setMultiSampleText(statusInfo);
+        _view.setMultiPulse((_multiSeconds % 2) == 0);
         WatchUi.requestUpdate();
     }
 
     public function onMultiSensorData(sensorData as Sensor.SensorData) as Void {
-        if (!_multiIsRecording) { return; }
+        if (!_multiIsRecording || _multiDetector.isSetLocked()) { return; }
 
         try {
             var accelData = sensorData.accelerometerData;
@@ -633,8 +662,11 @@ class PushUpContainerDelegate extends PushUpMultiSetController {
 
             var repChanged = false;
             for (var i = 0; i < n; i++) {
-                if (xs[i] != null && ys[i] != null && zs[i] != null) {
-                    var res = _multiDetector.processSample(xs[i].toNumber(), ys[i].toNumber(), zs[i].toNumber());
+                var xv = xs[i];
+                var yv = ys[i];
+                var zv = zs[i];
+                if (xv != null && yv != null && zv != null) {
+                    var res = _multiDetector.processSample(xv.toNumber(), yv.toNumber(), zv.toNumber());
                     if (res == 1) {
                         _multiHapticPending = true;
                         repChanged = true;
@@ -649,7 +681,8 @@ class PushUpContainerDelegate extends PushUpMultiSetController {
                 _triggerHaptic();
             }
 
-            if (repChanged || _multiDetector.isSetLocked()) {
+            var justLocked = _multiDetector.isSetLocked();
+            if (repChanged || justLocked) {
                 _updateMultiRecordingView();
             }
         } catch (e) {
