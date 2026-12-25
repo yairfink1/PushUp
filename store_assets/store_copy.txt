@@ -30,38 +30,40 @@ IMAGE SPECIFICATIONS & ASSETS READY FOR UPLOAD:
 ================================================================================
 FULL STORE DESCRIPTION (Copy & paste into Garmin Developer Dashboard):
 ================================================================================
-Elevate your push-up training with The Amazing Push Up!
+Automatic 100 Hz push-up rep counter right on your wrist — 100% Free!
 
-100% Free! Support independent development:
-Buy Me a Coffee: https://buymeacoffee.com/yair.garmin
-
-Tired of manually tapping your watch or losing count mid-set? The Amazing Push Up uses smart 100 Hz motion processing to count your reps automatically and accurately live on your wrist. Whether you're knocking out quick sets throughout the day or full calisthenics workouts, every single rep counts.
+Tired of tapping buttons or losing count mid-set? The Amazing Push Up uses high-frequency 100 Hz motion processing to count every push-up automatically while ignoring floor setup and dismount movements. Whether you knock out quick "grease the groove" pushups throughout the day or full chest & calisthenics workouts, every rep counts.
 
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
 
 KEY FEATURES:
 
-1. AUTOMATIC & ACCURATE REP COUNTING
-Smart motion detection automatically counts every push-up repetition from top plank to bottom lockout and ignores floor setup and dismount movements—just get into plank position and start pushing.
+1. AUTOMATIC 100 Hz REP COUNTING
+Smart wrist-tilt motion detection counts clean pushups (standard, wide, or narrow stance) automatically from plank to lockout—just drop into plank and start pushing.
 
-2. QUICK SETS OR MULTI-SET WORKOUTS
-• Quick Set: Drop down for a single standalone set anytime—ideal for daily volume and grease-the-groove training.
-• Multi-Set Workout: Structured sessions with dedicated rest timers between sets.
+2. QUICK SETS & MULTI-SET WORKOUTS
+• Quick Set: Drop down for a fast standalone set anytime—ideal for daily volume and grease-the-groove training.
+• Multi-Set Workout: Track full sessions with a live rest stopwatch or custom countdown Rest Target with vibration alerts.
 
-3. TRACK PROGRESS & BEAT YOUR RECORDS
-Track your daily and 7-day volume to build consistency, and chase your all-time Personal Records (Best Set, Best Day, Best Week) with celebratory gold screens and vibration alerts!
+3. 7-DAY HISTORY, GLANCE & PERSONAL RECORDS
+Check daily and 7-day volume straight from your Watch Glance progress bar, and chase your all-time Personal Records (Best Set, Best Day, Best Week) with celebratory gold screens.
 
-4. WIDGET GLANCE & GARMIN CONNECT SYNC
-Check daily/weekly totals right from your watch's glance carousel, and sync all sessions directly to Garmin Connect as Strength Training activities with developer rep fields.
+4. MANUAL ENTRY & OPTIONAL GARMIN CONNECT SYNC
+Log missed sets manually from Settings, and choose whether to keep reps watch-only or sync sessions to Garmin Connect as Strength Training activities with custom rep fields.
 
-5. 100% FREE TO USE
-No paywalls, no subscriptions, and no trial expirations.
+5. 100% FREE — NO ADS, NO PAYWALLS
+No subscriptions, no trial expirations, and no locked features.
 
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
 
-SUPPORT INDEPENDENT DEVELOPMENT:
+MORE FREE APPS BY YAIR:
+Also train pull-ups or chin-ups? Try The Amazing Pull Up - Workout & Reps:
+https://apps.garmin.com/apps/89b6a196-3c97-4bc5-aeaa-b4ab33be1ef9
 
-If you enjoy this free app, consider supporting future updates:
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+SUPPORT & FEEDBACK:
+Built independently in my spare time. If this app helps your training, leaving a quick rating helps other Garmin users discover it—and you can support future updates here:
 Buy Me a Coffee: https://buymeacoffee.com/yair.garmin
 
-Have feedback or ideas? Leave a rating or reach out via "Contact Developer"!
+Have a feature idea or feedback? Reach out anytime via "Contact Developer"!
