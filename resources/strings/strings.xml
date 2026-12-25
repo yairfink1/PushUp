@@ -35,4 +35,8 @@
     <string id="SettingRestTargetOff">Off (stopwatch)</string>
     <string id="SettingManualAddTitle">Add Reps Manually</string>
     <string id="SettingManualAddSub">Log a set by hand</string>
+    <string id="SettingSupportTitle">Support Dev</string>
+    <string id="SettingSupportSub">Buy Me a Coffee</string>
+    <string id="TitleSupport">SUPPORT DEV</string>
+    <string id="LabelSupportCaption">Buy Me a Coffee</string>
 </strings>
